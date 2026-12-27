@@ -6,7 +6,76 @@ const assert=require('node:assert/strict')
 const {pathToFileURL}=require('node:url')
 const url=process.env.BASE_URL || pathToFileURL(path.resolve('public/index.html')).href
 fs.mkdirSync('test-results',{recursive:true})
-;(async()=>{
+// Drive the same three sliders as a player. All observations come from the
+// on-screen stage and its DOM attributes. No application internals are called.
+function cannon(page){
+  const game=page.locator('.cn-game')
+  const fire=game.locator('.cn-fire')
+  const slider=name=>game.locator('input[type=range][name="'+name+'"]')
+  const state=async()=>{
+    const data=await game.evaluate(el=>({...el.dataset}))
+    const s={}
+    for(const name of ['round','range','wind','height','center','amplitude','frequency','clock','radius']){
+      s[name]=Number(data[name])
+      assert.ok(Number.isFinite(s[name]),'Missing or invalid data-'+name+' on cannon stage')
+    }
+    return s
+  }
+  const set=async(name,value)=>{
+    const el=slider(name)
+    await el.fill(String(value),{timeout:2000})
+    assert.equal(Number(await el.inputValue()),value,'Slider '+name)
+  }
+  const ready=()=>page.locator('.cn-fire:enabled, dialog.a-complete[open]').first().waitFor()
+  const target=(s,t)=>s.center+s.amplitude*Math.sin(t*s.frequency)
+  const rad=Math.PI/180
+  function aim(s,angle,power){
+    const v=.32*power
+    const base=s.range/(v*Math.cos(angle*rad))
+    const vertical=v*Math.sin(angle*rad)
+    // Yaw changes time of flight, drift and the moving target's position.
+    let t=base, yaw=0
+    for(let i=0;i<5;i++){
+      const x=target(s,s.clock+.32*t+.055)-.5*s.wind*t*t
+      yaw=Math.max(-20,Math.min(20,Math.round(4*Math.atan(x/s.range)/rad)/4))
+      t=base/Math.cos(yaw*rad)
+    }
+    const dx=s.range*Math.tan(yaw*rad)+.5*s.wind*t*t-target(s,s.clock+.32*t+.055)
+    const dy=vertical*t-4.905*t*t-s.height
+    return {angle,power,yaw,error:Math.hypot(dx,dy)}
+  }
+  async function shoot(){
+    const s=await state()
+    let best
+    // Arc over the mid-range obstacle, then prefer the closest impact.
+    const [min,max]=s.round===4?[17,27]:[43,49]
+    for(let a=min;a<=max;a++)for(let power=25;power<=100;power++){
+      const shot=aim(s,a,power)
+      if(!best||shot.error<best.error)best=shot
+    }
+    await set('angle',best.angle)
+    await set('power',best.power)
+    // Measure the clock again after the first two controls have settled.
+    const fresh=aim(await state(),best.angle,best.power)
+    await set('yaw',fresh.yaw)
+    await fire.click({timeout:2000})
+    return fresh
+  }
+  async function verifyPause(){
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor()
+    const before=await state()
+    await page.waitForTimeout(1200)
+    const paused=await state()
+    assert.equal(paused.clock,before.clock,'Flight clock advanced during pause')
+    assert.equal(paused.round,before.round)
+    await page.locator('dialog [data-act=close]').last().click()
+  }
+  return {game,state,ready,fire,slider,set,shoot,verifyPause,target}
+}
+module.exports={cannon}
+
+if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
   const p=await browser.newPage({viewport:{width:1366,height:768}})
   p.setDefaultTimeout(8000)
@@ -21,7 +90,6 @@ fs.mkdirSync('test-results',{recursive:true})
   const act=id=>p.locator('[data-act="'+id+'"]').last().click()
   const q=id=>p.locator('[data-qa="'+id+'"]').click()
   const press=code=>p.keyboard.press(code)
-  const hold=async(code,ms)=>{await p.keyboard.down(code);await p.waitForTimeout(ms);await p.keyboard.up(code)}
   const next=async n=>{
     await p.locator('dialog.a-complete[open]').waitFor()
     await snap('won'+(n-1))
@@ -37,15 +105,56 @@ fs.mkdirSync('test-results',{recursive:true})
     await act('s1')
     await p.waitForTimeout(450)
     await snap('cannon')
-    await press('Escape')
-    await p.locator('dialog[open]').waitFor()
-    await act('close')
-    await p.locator('.cn-door').first().click()
-    await hold('Space',1400)
-    await snap('shield')
-    await p.locator('.cn-door').last().click()
-    await hold('KeyD',850)
-    await hold('Space',1500)
+    const gun=cannon(p)
+    await gun.ready()
+    const initial=await gun.state()
+    assert.equal(initial.round,1)
+    // Purposely undershoot to the wrong side and pause in flight.
+    await gun.set('angle',34)
+    await gun.set('power',25)
+    await gun.set('yaw',initial.center>=0?-19.75:19.75)
+    await gun.fire.click()
+    assert.ok(await gun.slider('angle').isDisabled())
+    await gun.verifyPause()
+    await gun.ready()
+    assert.equal((await gun.state()).round,1,'A miss must not advance the stage')
+    await snap('miss')
+    let moved=false
+    for(let round=1;round<=6;round++){
+      await gun.ready()
+      const s=await gun.state()
+      assert.equal(s.round,round)
+      if(!moved&&s.amplitude>0&&s.frequency>0){
+        await p.waitForTimeout(350)
+        const later=await gun.state()
+        assert.ok(later.clock>s.clock,'Target clock stalled')
+        assert.notEqual(gun.target(s,s.clock),gun.target(later,later.clock))
+        moved=true
+        await snap('moving')
+      }
+      if(round===3){
+        await gun.set('angle',20)
+        await gun.set('power',65)
+        await gun.set('yaw',-7.75)
+        await gun.fire.click()
+        await gun.ready()
+        await snap('obstacle')
+        assert.match(await p.locator('.cn-notice').innerText(),/방패에 맞았어요/)
+        await p.locator('.cn-assist').click()
+        assert.equal(await p.locator('.cn-assist').getAttribute('aria-pressed'),'true')
+      }
+      const progressed=round===6?p.locator('dialog.a-complete[open]'):p.locator('.cn-game[data-round="'+(round+1)+'"]')
+      for(let attempt=1;attempt<=5;attempt++){
+        await gun.ready()
+        if(await progressed.count())break
+        const shot=await gun.shoot()
+        console.log('Shot',round,attempt,shot.angle,shot.power,shot.yaw)
+        await gun.ready()
+        if(await progressed.count())break
+      }
+      await progressed.waitFor({timeout:2500})
+    }
+    assert.ok(moved,'A campaign target must move')
     await next(2)
     await snap('water')
     await press('KeyD')

@@ -4,7 +4,7 @@ const root = document.querySelector('#playfield')
 const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
 const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지']
-const highScore = () => Math.max(0,Number(read('arcade'))||0)
+const highScore = () => Math.max(0,Number(read('ballisticScore'))||0)
 const badges = ['gun-brass','water-buoy','hero-orbit','bot','gun-target','quantum-emitter']
 const badge = i => '<img class="a-badge" src="art/'+badges[i]+'.webp" alt="">'
 const quests = ['', '두 성문 너머의 표적을 맞혀라', '물결이 서로 지워지는 곳을 찾아라', '점 하나에서 시작해 띠를 발견하라', '경로 기록 장치의 비밀을 밝혀라', '검출 무늬로 숨은 조건을 추리하라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
@@ -129,7 +129,7 @@ function begin(n) {
       if(n===7){
         const prev=highScore()
         panel.style.removeProperty('--scene')
-        save('arcade',Math.max(prev,score))
+        save('ballisticScore',Math.max(prev,score))
         modal(score>prev?'최고 기록 갱신!':'도전 완료!', '<strong class="a-points">'+score.toLocaleString()+'점</strong><p class="a-summary"></p><p>개인 최고 '+Math.max(prev,score).toLocaleString()+'점</p><div class="a-actions">'+btn('retry','다시 도전','reset','a-gold')+btn('home','처음 화면','home')+'</div>',true,'a-complete')
         panel.querySelector('.a-summary').textContent=summary
         sound('win')
@@ -164,11 +164,11 @@ function pause() {
 function start() {
   const next = titles.slice(1,6).findIndex((_,i)=>!best(i+1))+1
   if(next>1){begin(next);return}
-  modal('퀀텀의 구조 요청','<div class="a-intro"><img src="art/hero-orbit.webp" alt="퀀텀"><p>성 뒤에 있던 빛의 띠가 사라졌어!<br>차원사냥꾼이 무슨 짓을 한 걸까?</p></div><div class="a-note">먼저 대포로 두 성문 뒤의 표적을 맞혀 보자. 한 번에 공 하나가 어느 문을 지나는지 잘 봐!</div>'+btn('s1','성문으로 출발','play','a-gold'))
+  modal('퀀텀의 구조 요청','<div class="a-intro"><img src="art/hero-orbit.webp" alt="퀀텀"><p>성 뒤에 있던 빛의 띠가 사라졌어!<br>차원사냥꾼이 무슨 짓을 한 걸까?</p></div><div class="a-note">먼저 여섯 과녁을 차례로 맞혀 보자. 과녁을 누르면 좌우 방향이 바뀌어. 포신 각도와 세기를 직접 조절해 공을 날려 봐!</div>'+btn('s1','성문으로 출발','play','a-gold'))
   if(!muted){voice.src='audio/0-1.mp3';play(voice)}
 }
 const actions = {
-  arcade:()=>modal('대포 챌린지','<p class="a-points">45초 · 최고 '+highScore().toLocaleString()+'점</p><div class="a-note">금빛 표적을 누르거나 ← →로 조준하세요. 움직이는 방패는 A와 D 또는 이동 버튼으로 피하세요.<br><br>발사 버튼이나 스페이스바를 한 번 누르면 공이 한 발 나가요. 명중하면 100점, 연속 명중하면 한 발에 최대 200점! 빗나가면 50점이 깎이고 연속 기록이 끊겨요.</div>'+btn('s7','도전 시작','play','a-gold')),
+  arcade:()=>modal('대포 챌린지','<p class="a-points">45초 · 최고 '+highScore().toLocaleString()+'점</p><div class="a-note">← →로 방향, ↑ ↓로 각도, A와 D로 세기를 조절하고 스페이스바로 발사하세요. 화면의 조절 막대도 사용할 수 있어요.<br><br>명중 100점, 정중앙은 50점 추가! 연속 명중 보너스는 최대 100점이에요. 실패하면 50점이 깎이고 콤보가 끊겨요. 6단계 이후에는 조건이 계속 바뀌어요.</div>'+btn('s7','도전 시작','play','a-gold')),
   home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
   help:()=>{
     modal('게임 방법','<div class="a-note a-help"></div>'+btn('close','확인',null,'a-gold'))
