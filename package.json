@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --test tests/q.test.cjs tests/fringes.test.cjs tests/observation.test.cjs tests/resonance.test.cjs tests/laboratory.test.cjs tests/ballistics.test.cjs tests/arcade.test.cjs tests/tides.test.cjs && node tests/play.cjs",
+    "test": "node --test tests/*.test.cjs && node tests/play.cjs",
     "test:lab": "node tests/touch-lab.cjs",
     "test:match": "node tests/touch-match.cjs",
     "test:hunt": "node tests/touch-hunt.cjs",
@@ -11,6 +11,8 @@
     "test:water": "node tests/touch-water.cjs",
     "test:arcade": "node tests/arcade.cjs",
     "test:arcade:touch": "node tests/touch-arcade.cjs",
+    "test:surf": "node tests/surf.cjs",
+    "test:surf:touch": "node tests/surf.cjs --touch",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

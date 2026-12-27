@@ -19,7 +19,13 @@ window.startWater=function(root,stage,api){
     '같은 두 문에서 보낸 물결이 위치마다 다른 세기를 만들었어요!'
   ]
   const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
-  const meter=(key,label,keys,min,max)=>'<label class="wt-dial"><span>'+label+' <kbd>'+keys+'</kbd><output></output></span><input type="range" name="'+key+'" aria-label="'+label+'" min="'+min+'" max="'+max+'" step="1"></label>'
+  const meter=(key,label,keys,min,max)=>{
+    const tag=stage===8?'div':'label'
+    const adjust=sign=>'<button data-step="'+sign+'" aria-label="'+label+(sign>0?' 늘리기':' 줄이기')+'">'+(sign>0?'+':'−')+'</button>'
+    return '<'+tag+' class="wt-dial"><span>'+label+' <kbd>'+keys+'</kbd><output></output></span>'+
+      '<input type="range" name="'+key+'" aria-label="'+label+'" min="'+min+'" max="'+max+'" step="1">'+
+      (stage===8?adjust(-1)+adjust(1)+'<i></i>':'')+'</'+tag+'>'
+  }
   root.innerHTML='<section class="wt">'+
     '<div class="wt-head"><b class="wt-num"></b><div class="wt-copy"><strong></strong><div role="status"></div></div><div class="wt-actions"><button class="wt-lab">자유 실험</button><button class="wt-hint">힌트</button></div></div>'+
     '<div class="wt-sea"><canvas aria-label="두 문에서 퍼져 나오는 물결과 목표 부표"></canvas>'+
@@ -37,16 +43,17 @@ window.startWater=function(root,stage,api){
   const on=(el,event,fn)=>el.addEventListener(event,fn,{signal:controller.signal})
   let round=0,level,points=[],values=[],open=[true,true],free=false,saved,clear=false,hints=0,assisted=false
   let failed=0,shots=0,streak=0,best=0,lit=0,flight=null,celebrate=-10,finished=false
-  let phase=0,time=0,last=0,raf,dirty=true,pointer=null
+  let phase=0,time=0,last=0,raf,dirty=true,pointer=null,travel=1.16
   let w,h,cx,unit,gy,size,cs,sn,pixels,alpha,gateX,k
   const text=s=>$('.wt-copy div').textContent=s
   const waiting=()=>api.paused()||finished||flight!==null
   const meets=(t,v)=>v>=t.min&&v<=t.max
   const goal=t=>t.min===0?t.max+'% 이하':t.max===100?t.min+'% 이상':t.min+'~'+t.max+'%'
   const percent=i=>letters[i]+' '+values[i]+'%'
-  api.help('← →로 파장을, A와 D로 두 문 사이 간격을 바꿔요. 화면의 막대도 사용할 수 있어요. Shift를 함께 누르면 4 m씩 바뀌어요.\n\n각 부표의 흰 표시가 금빛 범위에 들어오면 물대포를 발사하세요. 스페이스바로도 쏠 수 있어요. 세기는 두 물결이 가장 강하게 겹칠 때를 100%로 잡은 시간 평균값이에요.\n\n힌트 없이 완주하고 실패가 3회 이하면 별 3개예요. 자유 실험에서는 부표를 끌고 문을 여닫아 볼 수 있어요.')
+  const surf=stage===8?window.createSurfView(tank,api):null
+  if(!surf)api.help('← →로 파장을, A와 D로 두 문 사이 간격을 바꿔요. 화면의 막대도 사용할 수 있어요. Shift를 함께 누르면 4 m씩 바뀌어요.\n\n각 부표의 흰 표시가 금빛 범위에 들어오면 물대포를 발사하세요. 스페이스바로도 쏠 수 있어요. 세기는 두 물결이 가장 강하게 겹칠 때를 100%로 잡은 시간 평균값이에요.\n\n힌트 없이 완주하고 실패가 3회 이하면 별 3개예요. 자유 실험에서는 부표를 끌고 문을 여닫아 볼 수 있어요.')
   function start(){
-    level=levels[round]
+    level=surf?surf.load(round+1,round?+wave.value:20,round?+gap.value:48):levels[round]
     clear=false;hints=0;celebrate=-10
     wave.value=level.wave;gap.value=level.gap
     points=level.targets
@@ -55,9 +62,10 @@ window.startWater=function(root,stage,api){
   function layout(){
     tank.dataset.round=round+1
     tank.classList.toggle('wt-free',free)
-    $('.wt-num').textContent=free?'LAB':(round+1)+' / '+levels.length
+    if(!surf)$('.wt-num').textContent=free?'LAB':(round+1)+' / '+levels.length
     $('.wt-targets').innerHTML=points.map((t,i)=>'<div class="wt-card"><div><b>'+letters[i]+'</b><strong></strong><small>'+(free?'세기':goal(t))+'</small></div><div class="wt-track"><i style="left:'+t.min+'%;width:'+(t.max-t.min)+'%"></i><em></em></div></div>').join('')
     $('.wt-labels').innerHTML=points.map((t,i)=>'<span>'+letters[i]+'</span>').join('')
+    surf?.decorate()
     lab.textContent=free?'미션 복귀':'자유 실험'
     hint.hidden=free
     gates.forEach(el=>el.hidden=!free)
@@ -77,6 +85,7 @@ window.startWater=function(root,stage,api){
       el.textContent=(i?'오른쪽':'왼쪽')+(open[i]?' 열림':' 닫힘')
       el.setAttribute('aria-pressed',String(open[i]))
     })
+    if(surf)return surf.controls(busy,clear)
     scan.disabled=busy||!open.some(Boolean);hint.disabled=busy||clear||hints>=2;lab.disabled=busy||clear
     hint.textContent=hints===0?'힌트':hints===1?'추가 힌트':'힌트 켬'
     scan.textContent=busy?'물결 전달 중':clear?(round===levels.length-1?'미션 완료':'다음 단계 →'):'물대포 발사'
@@ -84,6 +93,7 @@ window.startWater=function(root,stage,api){
     $('.wt-copy strong').textContent=free?'물결 실험실':(clear?'성공!　':'')+names[round]
   }
   function prompt(){
+    if(surf)return surf.prompt(lit)
     if(free){
       text(open.every(Boolean)?'부표를 옮기거나 한쪽 문을 닫아 세기를 비교하세요.':open.some(Boolean)?'문 하나만 열면 어디서나 세기가 25%예요.':'두 문이 닫혔어요. 문을 열어 물결을 보내세요.')
       return
@@ -116,15 +126,25 @@ window.startWater=function(root,stage,api){
       $('.wt-labels').children[i].classList.toggle('matched',pass)
     })
     scan.classList.toggle('wt-ready',clear||(free?open.some(Boolean):lit===points.length))
+    surf?.measure(values,lit)
     dirty=true
   }
   function tune(){
-    if(waiting()||clear)return
+    if(waiting()||clear||(surf&&!surf.begin()))return
     measure();prompt();place()
   }
   for(const el of [wave,gap])on(el,'input',tune)
+  for(const b of tank.querySelectorAll('[data-step]'))on(b,'click',()=>{
+    if(waiting()||clear)return
+    const el=b.parentElement.querySelector('input')
+    el.value=+el.value+Number(b.dataset.step);tune()
+  })
   on(hint,'click',()=>{
     if(waiting()||clear||free)return
+    if(surf){
+      if(!surf.begin())return
+      surf.guide(+wave.value,+gap.value)
+    }
     hints++;assisted=true;controls();prompt();api.sound('click')
   })
   on(lab,'click',()=>{
@@ -157,6 +177,7 @@ window.startWater=function(root,stage,api){
   on(canvas,'lostpointercapture',()=>{pointer=null})
   function fire(){
     if(waiting()||scan.disabled)return
+    if(surf&&!surf.begin())return
     if(clear){
       if(round===levels.length-1){
         finished=true
@@ -165,11 +186,21 @@ window.startWater=function(root,stage,api){
       return
     }
     if(!free)shots++
+    // Wait until the slower of the two wave fronts reaches every buoy.
+    if(surf)travel=.18+Math.max(...points.map(p=>Math.hypot(Math.abs(p.x)+gateX,p.y)))/102
     flight=0;controls();api.sound('shot')
     text('물결이 부표에 도착하고 있어요.')
   }
   function land(){
     flight=null
+    if(surf){
+      clear=win(level,+wave.value,+gap.value)
+      if(clear)celebrate=time
+      surf.land(clear,values,time)
+      api.sound(clear?'hit':'miss')
+      controls();measure()
+      return
+    }
     if(free){text('측정한 세기 '+values[0]+'% · '+(open.every(Boolean)?'부표를 움직여 무늬를 살펴보세요.':'문 하나만 열면 어디서나 25%예요.'))}
     else if(win(level,+wave.value,+gap.value)){
       clear=true;celebrate=time;streak++;best=Math.max(best,streak)
@@ -208,6 +239,7 @@ window.startWater=function(root,stage,api){
     cx=w/2
     const top=$('.wt-targets').offsetHeight+12,room=Math.max(1,h-top)
     gy=h-room*.21;unit=Math.min(w/122,room/91)
+    if(surf)sea.style.setProperty('--surf-gain-y',gy-12*unit+'px')
     size=Math.min(109,unit*21,room*.245)
     const scale=Math.min(1,Math.sqrt(146000/(w*h)))
     field.width=Math.ceil(w*scale);field.height=Math.ceil(h*scale)
@@ -317,24 +349,35 @@ window.startWater=function(root,stage,api){
       circle(r*Math.cos(a),r*Math.sin(a)-50,4*(1-age),'#ffed89')
     }
     c.translate(0,-shift*9);c.rotate(shift*.1)
-    if(beacon.naturalWidth)c.drawImage(beacon,-52,-110,104,130)
+    const sprite=surf?.image(t)
+    if(sprite?.naturalWidth)c.drawImage(sprite,-62,-106,124,124)
+    else if(beacon.naturalWidth)c.drawImage(beacon,-52,-110,104,130)
     const glow=c.createRadialGradient(0,-75,0,0,-75,59)
     glow.addColorStop(0,'#fffde1');glow.addColorStop(.2,'#fffdab');glow.addColorStop(.5,'#ffa229b8');glow.addColorStop(1,'#ffaa0000')
-    c.globalCompositeOperation='lighter';c.globalAlpha=Math.sqrt(values[i]/100)
+    c.globalCompositeOperation='lighter';c.globalAlpha=Math.sqrt(values[i]/100)*(sprite?.naturalWidth ? .23 : 1)
     c.fillStyle=glow;c.fillRect(-60,-135,120,120)
     c.restore()
   }
   function frame(now){
     if(finished)return
+    const active=!api.paused()&&w>0&&h>0
+    if(surf&&!surf.tick(now,active,time)&&flight===null){
+      finished=true
+      surf.finish()
+      return
+    }
     raf=requestAnimationFrame(frame)
-    if(api.paused()||!w||!h){last=now;return}
+    if(!active){last=now;return}
     if(now-last<31)return
     const dt=Math.min(.12,(now-last)/1000)
     last=now;time+=dt
     phase=(phase+dt*k*(reduced?3:15))%TAU
+    if(surf&&clear&&time-celebrate>=.44){
+      round++;start()
+    }
     if(flight!==null){
       flight+=dt
-      if(flight>=1.16)land()
+      if(flight>=travel)land()
     }
     water();apparatus();points.forEach(buoy)
   }

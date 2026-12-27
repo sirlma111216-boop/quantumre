@@ -1,0 +1,135 @@
+.surf-game{font-variant-numeric:tabular-nums}
+.surf-game .wt-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,18%) auto auto;gap:clamp(15px,3vw,62px);padding:10px max(3%,(100% - 1130px)/2);background:linear-gradient(110deg,#103858,#081e42 55%,#143759)}
+.surf-game .wt-copy strong{font-size:clamp(17px,1.4vw,23px);color:#bafff8}
+.surf-game .wt-copy div{font-size:clamp(13px,1.1vw,18px);margin-top:3px}
+.surf-total{display:flex;gap:15px;align-items:center;white-space:nowrap}
+.surf-total strong{color:#ffdf72;font-size:clamp(20px,1.9vw,30px);min-width:4em;text-align:right}
+.surf-total span{border-left:1px solid #adcbf47a;color:#87fff6;padding-left:15px;min-width:5em;text-align:right}
+.surf-time{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 8px;color:#d0eaff}
+.surf-time strong{font-size:clamp(23px,2vw,31px);color:#86fff0}
+.surf-time>div{grid-column:span 2;border-radius:20px;background:#020e29;overflow:hidden;height:8px}
+.surf-time i{display:block;width:100%;height:100%;background:linear-gradient(90deg,#12b3ff,#71fbdc);transform-origin:left}
+.surf-low .surf-time strong{color:#ffac97}
+.surf-low .surf-time i{background:#ff7955}
+.surf-game .wt-hint{min-width:88px;padding:10px;color:#ffdb80;border-color:#bd9556;font-size:14px}
+.surf-game .wt-targets{width:min(96%,925px)}
+.surf-game .wt-card{max-width:287px;padding:9px 13px 11px;background:linear-gradient(155deg,#122c54f7,#041638f5);--tone:#ffdc6f}
+.surf-game [data-kind=moon]{--tone:#8ce7ff}
+.surf-game [data-kind=gem]{--tone:#efbeff}
+.surf-game .wt-card>div:first-child{display:grid;grid-template-columns:auto auto 1fr auto;grid-template-rows:auto auto;gap:0 7px}
+.surf-game .wt-card img{grid-row:1/3;width:46px;filter:drop-shadow(0 2px 3px #050929)}
+.surf-game .wt-card b{width:21px;height:21px;font-size:13px}
+.surf-game .wt-card span{font-size:15px;color:var(--tone)}
+.surf-game .wt-card strong{grid-column:4;grid-row:1/3;font-size:clamp(22px,2vw,30px);letter-spacing:-.05em}
+.surf-game .wt-card small{grid-column:2/4;text-align:left;margin:0;font-size:14px;color:#fff3cd}
+.surf-game .wt-card.matched{background:linear-gradient(145deg,#0a555d,#013342);box-shadow:inset 0 0 0 1px #5effe0,0 0 17px #04ffe468}
+.surf-game .matched strong{color:#9cffea}
+.surf-game .wt-card.surf-exact{border-color:#ffeb80;box-shadow:inset 0 0 0 1px #ffeb80,0 0 17px #ffd45580}
+.surf-game .surf-exact strong{color:#ffeb86}
+.surf-game .wt-labels span{width:52px;height:26px;border-radius:24px;white-space:nowrap;letter-spacing:1px;background:#071e46e8}
+.surf-game .wt-labels .matched{color:#002640;background:#7effe2}
+.surf-game .wt-legend,.surf-game .wt-score{display:flex;align-items:center;gap:6px;min-height:40px;color:#eafdff}
+.surf-game .wt-legend img{width:28px}
+.surf-game .wt-legend b{color:#6cfbff}
+.surf-game .wt-score{color:#ffe48c}
+.surf-gain{position:absolute;left:50%;top:var(--surf-gain-y);transform:translate(-50%,-50%);padding:.4em .95em;border:1px solid #5cfce0;border-radius:2em;background:#042f44f2;color:#aaffd9;font-size:clamp(16px,1.65vw,28px);font-weight:900;white-space:pre;box-shadow:0 3px 13px #001c3d78;pointer-events:none}
+.surf-gain.surf-miss{background:#441f35ed;border-color:#ff9071;color:#fff0e1}
+.surf-game .wt-dial{grid-template-columns:auto minmax(0,1fr) auto;gap:4px 9px;align-items:center;max-width:385px}
+.surf-game .wt-dial span{grid-column:1/4}
+.surf-game .wt-dial input,.surf-game .wt-dial i{grid-area:2/2}
+.surf-game .wt-dial i{display:none;background:#ffe066;width:4px;height:22px;border-radius:4px;margin-left:var(--goal);transform:translateX(-50%);pointer-events:none;box-shadow:0 0 5px #122247}
+.surf-game .surf-guided i{display:block}
+.surf-game [data-step]{height:34px;width:34px;border-radius:10px;padding:0;font:700 19px Arial;color:var(--accent)}
+.surf-game [data-step="-1"]{grid-area:2/1}
+.surf-game [data-step="1"]{grid-area:2/3}
+@media(max-width:960px),(max-height:540px){
+  .surf-game .wt-head{gap:14px;padding:8px 14px}
+  .surf-time{font-size:13px}
+  .surf-total{flex-direction:column;gap:0}
+  .surf-total strong,.surf-total span{min-width:0;padding:0;border:0}
+  .surf-total span{font-size:13px}
+  .surf-game .wt-card{padding:6px 10px 8px}
+  .surf-game .wt-card img{width:36px}
+  .surf-game .wt-card>div:first-child{gap:0 4px}
+  .surf-game .wt-card b{width:17px;height:17px;font-size:11px}
+  .surf-game .wt-card span,.surf-game .wt-card small{font-size:13px}
+  .surf-game .wt-card strong{font-size:20px}
+  .surf-game .wt-labels span{width:42px;height:21px;font-size:12px}
+  .surf-game .wt-legend,.surf-game .wt-score{min-height:32px;font-size:12px;padding:5px 8px}
+  .surf-game .wt-legend img{width:21px}
+  .surf-game .wt-dial kbd{display:none}
+  .surf-game .wt-dial{gap:2px 6px}
+  .surf-game [data-step]{width:31px;height:31px}
+}
+@media(max-width:745px) and (min-height:541px){
+  .surf-game .wt-head{position:relative;min-height:90px;padding:8px 9px 33px;gap:8px;grid-template-columns:1fr 24% 21% auto}
+  .surf-game .wt-copy strong{display:block;text-align:center;font-size:14px;line-height:1.25;text-wrap:balance}
+  .surf-game .wt-copy div{position:absolute;bottom:7px;left:0;width:100%;text-align:center;font-size:13px}
+  .surf-time{grid-template-columns:1fr;justify-items:center;gap:0;text-align:center;font-size:11px}
+  .surf-time strong,.surf-total strong{font-size:18px}
+  .surf-time>div{grid-column:auto;width:100%;height:5px}
+  .surf-total span{font-size:11px}
+  .surf-game .wt-hint{min-width:61px;font-size:12px;padding:9px 6px}
+  .surf-game .wt-targets{gap:5px}
+  .surf-game .wt-card{max-width:195px}
+  .surf-game .wt-dock{padding-inline:10px;gap:6px 13px}
+  .surf-game .wt-dial span{font-size:13px}
+  .surf-game .wt-legend,.surf-game .wt-score{bottom:8px;font-size:11px;gap:4px}
+  .surf-game .wt-legend{left:6px}
+  .surf-game .wt-score{right:6px}
+}
+@media(max-width:570px) and (min-height:541px){
+  .surf-game .wt-card{padding:6px 8px 7px}
+  .surf-game .wt-card>div:first-child{grid-template-columns:auto auto 1fr;gap:1px 4px}
+  .surf-game .wt-card img{grid-row:auto;width:22px}
+  .surf-game .wt-card strong{grid-row:1;grid-column:3;text-align:right;font-size:16px}
+  .surf-game .wt-card span{display:none}
+  .surf-game .wt-card small{grid-column:1/4;text-align:center;font-size:12px}
+  .surf-game .wt-track{margin-top:8px;height:6px}
+  .surf-game .wt-track em{height:14px}
+}
+@media(max-width:380px){
+  .surf-game .wt-head{gap:4px;padding-inline:5px}
+  .surf-game .wt-copy strong{font-size:12px}
+  .surf-game .wt-card{padding-inline:5px}
+  .surf-game .wt-card>div:first-child{column-gap:2px}
+  .surf-game .wt-card strong{font-size:15px}
+  .surf-game .wt-legend{padding:4px 6px}
+  .surf-game .wt-legend img{display:none}
+  .surf-game .wt-dial{column-gap:4px}
+  .surf-game [data-step]{width:28px;height:30px}
+}
+@media(max-height:540px){
+  .surf-game .wt-head{min-height:0;padding:4px 12px;grid-template-columns:1fr 21% 14% auto;gap:8px}
+  .surf-game .wt-copy strong{font-size:14px}
+  .surf-game .wt-copy div{font-size:12px;margin:2px 0 0}
+  .surf-game .wt-hint{padding:7px;font-size:12px;min-width:64px}
+  .surf-time{font-size:12px}
+  .surf-time strong,.surf-total strong{font-size:17px}
+  .surf-time>div{height:5px}
+  .surf-total span{font-size:11px}
+  .surf-game .wt-card{max-width:220px;padding:3px 9px 5px}
+  .surf-game .wt-card>div:first-child{display:flex;gap:5px}
+  .surf-game .wt-card img{width:24px}
+  .surf-game .wt-card strong{font-size:15px;margin-left:auto}
+  .surf-game .wt-card small{font-size:11px;white-space:nowrap}
+  .surf-game .wt-card span{display:none}
+  .surf-game .wt-track{margin-top:4px}
+  .surf-game .wt-legend,.surf-game .wt-score{font-size:10px;min-height:0;bottom:5px;padding:3px 7px}
+  .surf-game .wt-legend img{width:16px}
+  .surf-game .wt-labels span{width:32px;height:16px;font-size:10px}
+  .surf-game .wt-dial{gap:0 7px}
+  .surf-game .wt-dock{gap:16px;padding:4px 14px 7px}
+  .surf-game [data-step]{width:27px;height:27px;font-size:17px;border-radius:7px}
+  .surf-gain{font-size:13px;padding:4px 8px}
+}
+@media(max-height:540px) and (max-width:610px){
+  .surf-game .wt-head{grid-template-columns:1fr 20% 14% auto;padding:5px 6px}
+  .surf-game .wt-copy div{font-size:10px}
+  .surf-game .wt-dock{gap:10px;padding-inline:8px}
+  .surf-game .wt-scan{width:104px;font-size:14px}
+  .surf-game .wt-card img,.surf-time span{display:none}
+  .surf-gain{left:8%;top:59%;transform:translateY(-50%);font-size:11px}
+  .surf-time{grid-template-columns:1fr;text-align:center}
+  .surf-time>div{grid-column:auto}
+}

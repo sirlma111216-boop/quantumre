@@ -3,8 +3,9 @@
 const root = document.querySelector('#playfield')
 const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
-const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지']
-const highScore = () => Math.max(0,Number(read('arcadeScore'))||0)
+const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지', '물대포 챌린지']
+const recordKey = n => n===8?'surfScore':'arcadeScore'
+const highScore = n => Math.max(0,Number(read(recordKey(n)))||0)
 const pastScore = () => Math.max(0,Number(read('ballisticScore'))||0)
 const badges = ['gun-brass','water-buoy','hero-orbit','dimension-hunter','prism-gate','quantum-emitter']
 const badge = i => '<img class="a-badge" src="art/'+badges[i]+'.webp" alt="">'
@@ -15,6 +16,7 @@ const insights = ['', '공 하나는 한 문만 지나가. 두 문을 모두 열
   '어느 문을 지났는지 구별할 수 있는 기록이 남으면 간섭이 약해져. 사람이 기록을 읽지 않아도 그래.',
   '차원문이 열렸어! 점이 찍힌 자리는 매번 달라도, 같은 조건에서 많은 점을 모으면 같은 확률분포가 드러나.']
 const symbols = {
+  tide:'<path d="M2 6q2.5-3 5 0t5 0 5 0 5 0M2 12q2.5-3 5 0t5 0 5 0 5 0M2 18q2.5-3 5 0t5 0 5 0 5 0"/>',
   atom:'<ellipse cx="12" cy="12" rx="11" ry="4.3"/><ellipse cx="12" cy="12" rx="11" ry="4.3" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="11" ry="4.3" transform="rotate(-60 12 12)"/><circle cx="12" cy="12" r="1.7" fill="#ffdf62" stroke="none"/>',
   play:'<path fill="currentColor" d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/>',
   list:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1" stroke-width="2.7"/>',
@@ -65,7 +67,7 @@ function syncAudio() {
   }
 }
 function header() {
-  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(stage===7?'★':stage===6?'LAB':'0'+stage)+'</b>'+titles[stage]+'</div>' :
+  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(stage===8?icon('tide'):stage===7?'★':stage===6?'LAB':'0'+stage)+'</b>'+titles[stage]+'</div>' :
     '<div class="a-brand">'+icon('atom')+'<span>QUANTUM <b>EDU</b></span></div>'
   bar.innerHTML=left+'<div class="a-spacer"></div>'+
     (!stage?'<button data-act="log" class="a-count" aria-label="탐험 기록">'+icon('star')+total()+' <small>/ 15</small></button>':'')+
@@ -107,7 +109,7 @@ function home() {
     '<div class="a-tag">사라진 간섭무늬</div>'+
     '<div class="a-main">'+btn('start',total()&&total()<15&&titles.slice(1,6).some((_,i)=>!best(i+1))?'이어하기':'모험 시작','play','a-gold')+
     btn('map','미션 선택','list')+'</div></section>'+
-    '<nav class="a-links">'+btn('arcade','대포 챌린지','star')+btn('s6','자유 실험실','lab')+btn('film','실험 영상','film')+'</nav>'
+    '<nav class="a-links">'+btn('arcade','대포 챌린지','star')+btn('surf','물대포 챌린지','tide')+btn('s6','자유 실험실','lab')+btn('film','실험 영상','film')+'</nav>'
   const sky=root.querySelector('.a-night')
   for(let i=0;i<44;i++){
     const star=document.createElement('i')
@@ -118,9 +120,10 @@ function home() {
 function begin(n) {
   // A page opened during deployment can have the previous index and a new
   // mission menu. Fetch the whole game once before replacing the playfield.
-  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startLab,window.startCannon][n]
+  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startLab,window.startCannon,window.startWater][n]
   const models={3:window.fringes,4:window.observation,5:window.resonance,6:window.observation&&window.resonance&&window.laboratory}
-  if(!init||(n in models&&(!models[n]||!window.quanta))||(n===7&&(!window.arcade||!window.createChallenge))){
+  if(!init||(n in models&&(!models[n]||!window.quanta))||(n===7&&(!window.arcade||!window.createChallenge))||
+    (n===8&&(!window.tides||!window.surf||!window.surfRun||!window.createSurfView))){
     const url=new URL(location.href)
     const key=n===3?'reloadBands':'reloadMission'+n
     if(!url.searchParams.has(key)){
@@ -135,7 +138,7 @@ function begin(n) {
     return
   }
   reset(n)
-  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188'][n]+'.mp3'
+  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188','s1188'][n]+'.mp3'
   syncAudio()
   cleanup=init(root,n,{
     paused:()=>panel.open||document.hidden||stage!==n,
@@ -144,10 +147,10 @@ function begin(n) {
     done:(score,summary)=>{
       if(stage!==n || finished)return
       finished=true
-      if(n===7){
-        const prev=highScore()
-        panel.style.setProperty('--scene','url(art/courtyard.webp)')
-        save('arcadeScore',Math.max(prev,score))
+      if(n===7||n===8){
+        const prev=highScore(n)
+        panel.style.setProperty('--scene',n===8?'url(art/water-lagoon.webp)':'url(art/courtyard.webp)')
+        save(recordKey(n),Math.max(prev,score))
         modal(score>prev?'최고 기록 갱신!':'도전 완료!', '<strong class="a-points">'+score.toLocaleString()+'점</strong><p class="a-summary"></p><p>개인 최고 '+Math.max(prev,score).toLocaleString()+'점</p><div class="a-actions">'+btn('retry','다시 도전','reset','a-gold')+btn('home','처음 화면','home')+'</div>',true,'a-complete arc-result')
         panel.querySelector('.a-summary').textContent=summary
         sound('win')
@@ -173,7 +176,7 @@ function map() {
 function log() {
   modal('탐험 기록 · '+total()+' / 15','<div class="a-list a-log">'+titles.slice(1,6).map((name,i)=>
     '<button data-act="s'+(i+1)+'"><span>'+name+' '+stars(best(i+1))+'<small>'+(best(i+1)?insights[i+1]:quests[i+1])+'</small></span>'+icon('next')+'</button>').join('')+'</div>'+
-    '<p class="a-tiny">대포 챌린지 최고 '+highScore().toLocaleString()+'점 · 이 브라우저에 저장돼요.</p><div class="a-actions">'+btn('s6','자유 실험실','lab','a-gold')+btn('home','처음 화면','home')+'</div>',finished)
+    '<p class="a-tiny">이 브라우저의 최고 기록<br>대포 챌린지 '+highScore(7).toLocaleString()+'점 · 물대포 챌린지 '+highScore(8).toLocaleString()+'점</p><div class="a-actions">'+btn('s6','자유 실험실','lab','a-gold')+btn('home','처음 화면','home')+'</div>',finished)
 }
 function pause() {
   if(!stage||panel.open)return
@@ -188,13 +191,20 @@ function start() {
 const actions = {
   reload:()=>location.reload(),
   arcade:()=>modal('대포 챌린지',
-    '<div class="arc-intro-score">첫 발부터 45초 · 최고 '+highScore().toLocaleString()+'점</div>'+
+    '<div class="arc-intro-score">첫 발부터 45초 · 최고 '+highScore(7).toLocaleString()+'점</div>'+
     '<div class="arc-prizes">'+
       [['clock','시계','+5초'],['star','별','+200점'],['double','두 배','다음 명중 ×2']].map(([art,name,reward])=>
         '<div><img alt="" src="art/arc-'+art+'.webp"><b>'+name+'</b><span>'+reward+'</span></div>').join('')+'</div>'+
     '<div class="a-note">과녁을 누르거나 1·2·3 키로 방향을 정하세요. 포신 각도와 세기를 조절해 십자선을 맞추고 발사!<br><br>세 과녁을 모두 맞히면 100점을 더 받고 더 어려운 세트가 열려요. 시계로 최대 30초를 더 벌 수 있어요.</div>'+
     (pastScore()?'<p class="a-tiny">이전 단일 과녁 기록 '+pastScore().toLocaleString()+'점</p>':'')+
     btn('s7','도전 시작','play','a-gold'),false,'arc-intro'),
+  surf:()=>modal('물대포 챌린지',
+    '<div class="arc-intro-score">제한 시간 60초 · 최고 '+highScore(8).toLocaleString()+'점</div>'+
+    '<div class="arc-prizes">'+
+      [['moon','달','약하게'],['sun','태양','강하게'],['gem','보석','중간 세기']].map(([art,name,goal])=>
+        '<div><img alt="" src="art/surf-'+art+'.webp"><b>'+name+' 부표</b><span>'+goal+'</span></div>').join('')+'</div>'+
+    '<div class="a-note">파장과 두 문 간격을 조절해 부표마다 흰 표시를 금빛 구간에 맞추세요. 모두 맞으면 물대포를 발사하세요!<br><br>첫 조작부터 시간이 흘러요. 3·6·9단계를 통과할 때마다 6초를 더 받아요. 연속으로 성공하면 콤보 점수도 올라가요.</div>'+
+    btn('s8','도전 시작','play','a-gold'),false,'arc-intro surf-intro'),
   home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
   help:()=>{
     modal('게임 방법','<div class="a-note a-help"></div>'+btn('close','확인',null,'a-gold'))
@@ -207,7 +217,7 @@ const actions = {
 document.addEventListener('click',e=>{
   const id=e.target.closest('[data-act]')?.dataset.act
   if(!id)return
-  if(/^s[1-7]$/.test(id))begin(+id[1])
+  if(/^s[1-8]$/.test(id))begin(+id[1])
   else actions[id]?.()
 })
 document.addEventListener('fullscreenchange',header)
@@ -228,5 +238,6 @@ if(/^[1-6]$/.test(entry)){
 }else{
   home()
   if(entry==='7')actions.arcade()
+  if(entry==='8')actions.surf()
 }
 })()
