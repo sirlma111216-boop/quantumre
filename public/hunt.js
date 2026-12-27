@@ -125,7 +125,8 @@ window.startHunt=function(root,stage,api){
     compare.disabled=!prior||!!shot
     compare.setAttribute('aria-pressed',String(showPrior))
     compare.textContent=showPrior?'침입 직후':'직전 실험'
-    canvas.setAttribute('aria-label',(showPrior?'직전 실험':'침입 직후')+'과 내 검출판 비교. 간섭 계수 '+power+'%, '+fmt(count())+'개 검출')
+    const reference=showPrior?'직전 실험':'침입 직후 기록'
+    canvas.setAttribute('aria-label',reference+'과 내 검출판 비교. 간섭 계수 '+power+'%, '+(shot?'검출 중':fmt(count())+'개 검출'))
   }
   function message(){
     if(clear){info.textContent=findings[round];return}
