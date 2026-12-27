@@ -1,7 +1,7 @@
 'use strict'
 window.startPulse=function(root,stage,api){
   const {create,colors}=window.pulseRun
-  const run=create(),s=run.state
+  const run=create(Math.random,api.relay),s=run.state
   const slider=window.bandScene.slider
   const fmt=n=>n.toLocaleString('ko-KR')
   const factor=n=>(n/100).toFixed(2)+'배'
@@ -43,7 +43,7 @@ window.startPulse=function(root,stage,api){
     game.dataset.round=level.n
     game.dataset.targets=JSON.stringify(level.targets)
     const checkpoint=Math.ceil(level.n/3)*3
-    $('header small').textContent=level.n+'단계 · '+(level.n>9?'무한 도전':(checkpoint===level.n?'통과 시':checkpoint+'단계에서')+' +6초')
+    $('header small').textContent=level.n+'단계 · '+(api.relay?'종합 챌린지':level.n>9?'무한 도전':(checkpoint===level.n?'통과 시':checkpoint+'단계에서')+' +6초')
     $('header strong').textContent=level.title
     $('.qb-list').innerHTML=level.targets.map((t,i)=>
       '<div class="qb-target" style="--color:'+colors[i]+'"><b>'+letters[i]+'</b><strong></strong>'+

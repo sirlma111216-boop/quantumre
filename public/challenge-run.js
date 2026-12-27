@@ -2,8 +2,9 @@
 ;(() => {
   // The countdown uses wall time during play. Only animation uses capped frame
   // deltas, so a slow frame rate cannot prolong a run.
-  function create(){
+  function create(relay){
     const state={score:0,combo:0,best:0,hits:0,misses:0,exact:0,bonusTime:0,remaining:60,started:false}
+    if(relay)Object.assign(state,{started:true,remaining:relay.time,score:relay.score})
     let stamp=null
     function sync(now,active){
       if(!state.started)return
@@ -28,7 +29,7 @@
         return {points:state.score-before,seconds:0}
       }
       state.hits++
-      const seconds=state.hits<=9&&state.hits%3===0?6:0
+      const seconds=!relay&&state.hits<=9&&state.hits%3===0?6:0
       const points=projected(count,exact,hinted)
       state.score+=points
       state.combo++
@@ -36,6 +37,7 @@
       state.exact+=exact
       state.bonusTime+=seconds
       state.remaining+=seconds
+      relay?.pass(state.score,state.remaining)
       return {points,seconds}
     }
     return {state,sync,begin,projected,settle}

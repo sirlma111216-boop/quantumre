@@ -47,7 +47,7 @@ window.startMatch=function(root,stage,api){
   const submit=get('.qm-submit'),next=get('.qm-next'),recall=get('.qm-best')
   const dials=Array.from(game.querySelectorAll('input'))
   const abort=new AbortController(),options={signal:abort.signal}
-  const run=stage===11?window.createChallengeRun():null
+  const run=stage===11?window.createChallengeRun(api.relay):null
   let hinted=false,delay=0,timerId,stamp
   if(run){
     game.classList.add('prism-run')
@@ -166,7 +166,7 @@ window.startMatch=function(root,stage,api){
     hint.disabled=locked||result.win
     hint.textContent=tip&&!guide&&!result.win?'값 보기':guide&&!result.win?'힌트 닫기':'힌트'
     if(run){
-      get('.qm-memory span').textContent=run.state.combo+' 콤보'+(best?' · 최고 '+best.percent+'%':round<9?' · '+(Math.ceil((round+1)/3)*3)+'단계 +6초':'')
+      get('.qm-memory span').textContent=run.state.combo+' 콤보'+(best?' · 최고 '+best.percent+'%':!api.relay&&round<9?' · '+(Math.ceil((round+1)/3)*3)+'단계 +6초':'')
       if(!tip&&!hinted)hint.textContent='힌트 ×½'
     }
     test.hidden=submit.hidden=cleared&&!run
@@ -391,7 +391,7 @@ window.startMatch=function(root,stage,api){
     api.help('첫 조절·발사·힌트부터 60초예요. 황금색 목표와 하늘색 내 확률분포가 겹치는 면적이 일치도예요. 점은 매번 다르게 찍혀도 확률분포가 같으면 100%예요.\n\n파장 ← → · 문 간격 A D · 관측 강도 Q E · 위상 Z X. Shift와 함께 누르면 다섯 칸씩 움직여요. F로 시험하고 Space로 복원하세요. 시험 중에도 시간은 흘러요.\n\n복원 100점, 완전 일치 +50점, 연속 성공 시 20점씩 최대 100점 추가. 힌트를 쓰면 이번 단계 점수가 절반이 돼요. 실패하면 최대 30점을 잃고 콤보가 끊겨요. 3·6·9단계 통과 시 각각 6초를 받아요.')
     timerId=requestAnimationFrame(tick)
   }else api.help('황금색 목표 무늬와 하늘색 내 무늬를 겹쳐 보세요. 이론선은 같은 눈금으로 그린 검출 확률이에요. 일치도는 두 확률분포가 겹치는 면적이에요. 점은 무작위로 찍혀도 같은 설정의 점수는 같아요.\n\n파장 ← → · 문 간격 A D · 관측 강도 Q E · 상대 위상 Z X. 관측 강도는 두 문에 똑같이 적용해요. 설정을 바꾸면 새 판에서 시작해요.\n\n시험 발사(F)로 500개를 모아 단서를 얻고 가장 잘 맞은 설정을 불러올 수 있어요. 목표 이상에서 복원 발사(스페이스바)로 2,000개를 모으세요. 마지막은 정확히 100%여야 해요.\n\n별 3개에 도전하려면 3개 이상을 완전히 맞추고 복원 실패를 2회 이내로 줄이세요. 힌트는 자유롭게 써도 돼요. 값을 직접 보면 최대 별 2개예요.')
-  start(0)
+  start((api.relay?.difficulty||1)-1)
   resize()
   return ()=>{closed=true;cancelAnimationFrame(timerId);cancelAnimationFrame(frameId);observer.disconnect();abort.abort()}
 }

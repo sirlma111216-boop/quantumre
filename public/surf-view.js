@@ -1,7 +1,7 @@
 'use strict'
 window.createSurfView=function(tank,api){
   const {create,kind,precise}=window.surfRun
-  const run=create(),s=run.state
+  const run=create(api.relay),s=run.state
   const $=sel=>tank.querySelector(sel)
   const format=n=>n.toLocaleString('ko-KR')
   const names={sun:'강하게',moon:'약하게',gem:'중간'}
@@ -56,7 +56,8 @@ window.createSurfView=function(tank,api){
     aim=null
     tank.dataset.targets=JSON.stringify(level.targets)
     $('.wt-copy strong').textContent=n+'단계 · '+level.title
-    legend.innerHTML=n<=9?'<img src="art/arc-clock.webp" alt="">'+(Math.ceil(n/3)*3)+'단계 통과 <b>+6초</b>':'추가 시간 소진'
+    if(api.relay)$('.surf-time span').textContent='남은 시간'
+    legend.innerHTML=api.relay?'종합 챌린지':n<=9?'<img src="art/arc-clock.webp" alt="">'+(Math.ceil(n/3)*3)+'단계 통과 <b>+6초</b>':'추가 시간 소진'
     tank.querySelectorAll('.wt-dial').forEach(el=>el.classList.remove('surf-guided'))
     stats()
     return level

@@ -35,7 +35,9 @@ window.createChallenge=function(game,api){
   const cleared=new Set()
   let state=model.initial(),round,selected,started=false,locked=false
   let spent=0,stamp=null,charge=null,maxTime=45
-  const remaining=()=>Math.max(0,45+state.bonusTime-spent)
+  const initialTime=api.relay?.time??45
+  if(api.relay){state.score=api.relay.score;started=true;maxTime=initialTime}
+  const remaining=()=>Math.max(0,initialTime+state.bonusTime-spent)
   const targets=()=>round.targets.filter(t=>!cleared.has(t.id))
   const label=kind=>prizes[kind][0]+' 과녁'
   const current=()=>round.targets[selected]
@@ -95,7 +97,7 @@ window.createChallenge=function(game,api){
     timer()
   }
   function load(){
-    round=model.wave(state.clears+1)
+    round=model.wave(api.relay?.difficulty||state.clears+1)
     cleared.clear()
     charge=null
     for(const [i,b] of picks.entries()){
@@ -130,6 +132,7 @@ window.createChallenge=function(game,api){
     const finished=cleared.size===3
     const {state:next,points,seconds,multiplier}=model.award(state,res.hit?t.kind:null,res.bull,finished)
     state=next
+    if(finished)api.relay?.pass(state.score,remaining())
     const text=seconds?'+'+seconds+'초':res.hit&&t.kind==='double'?'다음 ×2':multiplier===2?'×2 적용':''
     let note=''
     if(res.hit){
@@ -145,7 +148,7 @@ window.createChallenge=function(game,api){
     const {hits,misses,record,bulls,clears,bonusTime,stars,doubles}=state
     api.done(state.score,'세트 완료 '+clears+'회 · '+(hits+misses)+'발 중 '+hits+'발 명중\n정중앙 '+bulls+'회 · 최고 '+record+'콤보\n시계 +'+bonusTime+'초 · 별 '+stars+'개 · 두 배 '+doubles+'개')
   }
-  $('.arc-time span').textContent='첫 발부터'
+  if(!api.relay)$('.arc-time span').textContent='첫 발부터'
 
   function draw(c,{cx,gy,scale,clock,elapsed,reduced,shot,transition}){
     const ring=(x,y,r,color,width)=>{

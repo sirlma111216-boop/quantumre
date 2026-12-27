@@ -53,14 +53,14 @@ window.startWater=function(root,stage,api){
   const surf=stage===8?window.createSurfView(tank,api):null
   if(!surf)api.help('← →로 파장을, A와 D로 두 문 사이 간격을 바꿔요. 화면의 막대도 사용할 수 있어요. Shift를 함께 누르면 4 m씩 바뀌어요.\n\n각 부표의 흰 표시가 금빛 범위에 들어오면 물대포를 발사하세요. 스페이스바로도 쏠 수 있어요. 세기는 두 물결이 가장 강하게 겹칠 때를 100%로 잡은 시간 평균값이에요.\n\n힌트 없이 완주하고 실패가 3회 이하면 별 3개예요. 자유 실험에서는 부표를 끌고 문을 여닫아 볼 수 있어요.')
   function start(){
-    level=surf?surf.load(round+1,round?+wave.value:20,round?+gap.value:48):levels[round]
+    level=surf?surf.load(api.relay?.difficulty||round+1,round?+wave.value:20,round?+gap.value:48):levels[round]
     clear=false;hints=0;celebrate=-10
     wave.value=level.wave;gap.value=level.gap
     points=level.targets
     layout()
   }
   function layout(){
-    tank.dataset.round=round+1
+    tank.dataset.round=api.relay?.difficulty||round+1
     tank.classList.toggle('wt-free',free)
     if(!surf)$('.wt-num').textContent=free?'LAB':(round+1)+' / '+levels.length
     $('.wt-targets').innerHTML=points.map((t,i)=>'<div class="wt-card"><div><b>'+letters[i]+'</b><strong></strong><small>'+(free?'세기':goal(t))+'</small></div><div class="wt-track"><i style="left:'+t.min+'%;width:'+(t.max-t.min)+'%"></i><em></em></div></div>').join('')

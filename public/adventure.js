@@ -3,13 +3,14 @@
 const root = document.querySelector('#playfield')
 const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
-const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지', '물대포 챌린지', '어둠의 띠 챌린지', '차원사냥꾼의 습격 챌린지','사라진 간섭무늬 챌린지']
+const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지', '물대포 챌린지', '어둠의 띠 챌린지', '차원사냥꾼의 습격 챌린지','사라진 간섭무늬 챌린지','종합 챌린지']
 const challenges={
   7:{action:'arcade',key:'arcadeScore',scene:'courtyard',symbol:'star'},
   8:{action:'surf',key:'surfScore',scene:'water-lagoon',symbol:'tide'},
   9:{action:'pulse',key:'pulseScore',scene:'quantum-station',symbol:'atom'},
   10:{action:'raid',key:'raidScore',scene:'quantum-station',symbol:'shield',label:'차원사냥꾼 챌린지'},
-  11:{action:'prism',key:'prismScore',scene:'prism-gate',symbol:'prism',label:'간섭무늬 챌린지'}
+  11:{action:'prism',key:'prismScore',scene:'prism-gate',symbol:'prism',label:'간섭무늬 챌린지'},
+  12:{action:'relay',key:'relayScore',scene:'prism-gate',symbol:'star'}
 }
 const highScore = n => Math.max(0,Number(read(challenges[n].key))||0)
 const pastScore = () => Math.max(0,Number(read('ballisticScore'))||0)
@@ -74,10 +75,11 @@ function syncAudio() {
     voice.pause()
   }
 }
+let relayTitle='',relayProgress=''
 function header() {
-  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(challenges[stage]?icon(challenges[stage].symbol):stage===6?'LAB':'0'+stage)+'</b>'+titles[stage]+'</div>' :
+  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(challenges[stage]?icon(challenges[stage].symbol):stage===6?'LAB':'0'+stage)+'</b>'+ (stage===12&&relayTitle?relayTitle:titles[stage])+'</div>' :
     '<div class="a-brand">'+icon('atom')+'<span>QUANTUM <b>EDU</b></span></div>'
-  bar.innerHTML=left+'<div class="a-spacer"></div>'+
+  bar.innerHTML=left+(stage===12?relayProgress:'')+'<div class="a-spacer"></div>'+
     (!stage?'<button data-act="log" class="a-count" aria-label="탐험 기록">'+icon('star')+total()+' <small>/ 15</small></button>':'')+
     (!stage?round('film','실험 영상'):'')+round('help','게임 방법')+round('audio',muted?'소리 켜기':'소리 끄기',muted?'mute':'sound')+
     (document.fullscreenEnabled?round('full',document.fullscreenElement?'전체 화면 종료':'전체 화면',document.fullscreenElement?'small':'full'):'')
@@ -117,8 +119,8 @@ function home() {
     '<div class="a-tag">사라진 간섭무늬</div>'+
     '<div class="a-main">'+btn('start',total()&&total()<15&&titles.slice(1,6).some((_,i)=>!best(i+1))?'이어하기':'모험 시작','play','a-gold')+
     btn('map','미션 선택','list')+'</div></section>'+
-    '<nav class="a-links">'+Object.entries(challenges).map(([id,ch])=>btn(ch.action,ch.label||titles[id],ch.symbol)).join('')+
-    btn('s6','자유 실험실','lab')+'</nav>'
+    '<nav class="a-links">'+Object.entries(challenges).filter(([id])=>id!=='12').map(([id,ch])=>btn(ch.action,ch.label||titles[id],ch.symbol)).join('')+
+    btn('s6','자유 실험실','lab')+'</nav>'+btn('relay','종합 챌린지','star','relay-link')
   const sky=root.querySelector('.a-night')
   for(let i=0;i<44;i++){
     const star=document.createElement('i')
@@ -129,11 +131,12 @@ function home() {
 function begin(n) {
   // A page opened during deployment can have the previous index and a new
   // mission menu. Fetch the whole game once before replacing the playfield.
-  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startLab,window.startCannon,window.startWater,window.startPulse,window.startHunt,window.startMatch][n]
+  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startLab,window.startCannon,window.startWater,window.startPulse,window.startHunt,window.startMatch,window.startRelay][n]
   const models={3:window.fringes,4:window.observation,5:window.resonance,6:window.observation&&window.resonance&&window.laboratory,
     9:window.pulse&&window.pulseRun&&window.bandScene,
     10:window.observation&&window.raid&&window.createChallengeRun&&window.createRaidView,
-    11:window.resonance&&window.prism&&window.createChallengeRun}
+    11:window.resonance&&window.prism&&window.createChallengeRun,
+    12:window.prism&&window.raid&&window.pulseRun&&window.createChallengeRun&&window.createSurfView&&window.createChallenge}
   if(!init||(n in models&&(!models[n]||!window.quanta))||(n===7&&(!window.arcade||!window.createChallenge))||
     (n===8&&(!window.tides||!window.surf||!window.surfRun?.create||!window.createSurfView))){
     const url=new URL(location.href)
@@ -150,10 +153,16 @@ function begin(n) {
     return
   }
   reset(n)
-  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188','s1188','s94','s118','s118'][n]+'.mp3'
+  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188','s1188','s94','s118','s118','s94'][n]+'.mp3'
   syncAudio()
   cleanup=init(root,n,{
     paused:()=>panel.open||document.hidden||stage!==n,
+    title:(t,order,current)=>{
+      relayTitle=t
+      relayProgress='<div class="relay-progress" aria-hidden="true">'+order.map((id,i)=>
+        '<span class="'+(i===current?'now':i<current?'won':'')+'">'+badge(id-7)+'</span>').join('')+'</div>'
+      header()
+    },
     help:t=>helpText=t,
     sound,
     done:(score,summary)=>{
@@ -237,6 +246,11 @@ const actions = {
       '<div><img src="art/'+art+'.webp" alt=""><b>'+name+'</b><span>'+value+'</span></div>').join('')+'</div>'+
     '<div class="a-note">황금색 목표 무늬 위에 하늘색 곡선을 맞추세요. 목표 일치도에 도달하면 복원 발사를 누르세요.<br><br>파장과 문 간격으로 띠 간격을, 관측 강도로 선명도를, 위상으로 위치를 조절해요. 10단계부터는 100% 일치해야 해요.</div>'+
     btn('s11','도전 시작','play','a-gold'),false,'arc-intro pulse-intro'),
+  relay:()=>modal('종합 챌린지',
+    '<div class="arc-intro-score">120초 · 최고 '+highScore(12).toLocaleString()+'점</div>'+
+    '<div class="relay-art">'+badges.slice(0,5).map((_,i)=>badge(i)).join('')+'</div>'+
+    '<div class="a-note">대포, 물대포, 어둠의 띠, 차원사냥꾼, 간섭무늬가 한 번씩 무작위로 나와요. 대포는 과녁 세 개, 나머지는 한 판을 성공하면 다음 종목으로 넘어가요.<br><br>도전 시작과 함께 시간이 흘러요. 한 바퀴마다 난이도가 올라가고 처음 세 바퀴는 각각 15초를 더 받아요.</div>'+
+    btn('s12','도전 시작','play','a-gold'),false,'arc-intro'),
   home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
   help:()=>{
     modal('게임 방법','<div class="a-note a-help"></div>'+btn('close','확인',null,'a-gold'))
@@ -249,7 +263,7 @@ const actions = {
 document.addEventListener('click',e=>{
   const id=e.target.closest('[data-act]')?.dataset.act
   if(!id)return
-  if(/^s(?:[1-9]|1[01])$/.test(id))begin(Number(id.slice(1)))
+  if(/^s(?:[1-9]|1[012])$/.test(id))begin(Number(id.slice(1)))
   else actions[id]?.()
 })
 document.addEventListener('fullscreenchange',header)

@@ -5,9 +5,10 @@
   const colors=['#ffda70','#be9cff','#ff93af']
   const legal=v=>Number.isInteger(v)&&v%2===0&&v>=60&&v<=160
 
-  function create(random=Math.random){
+  function create(random=Math.random,relay){
     const s={wave:100,gap:100,total:0,collected:0,score:0,clears:0,bonusTime:0,
       remaining:60000,started:false,clock:0,flash:-1000,burst:null,clear:false,hint:null}
+    if(relay)Object.assign(s,{remaining:relay.time*1000,started:true,score:relay.score})
     function filled(i){return s.hits[i]>=s.level.targets[i].need}
     function aligned(i){return s.probs[i]>=s.level.targets[i].min}
     function focus(){
@@ -21,7 +22,7 @@
       focus()
     }
     function next(){
-      s.level=pulse.round(s.clears+1,s.wave,s.gap,random)
+      s.level=pulse.round(relay?.difficulty||s.clears+1,s.wave,s.gap,random)
       s.hits=s.level.targets.map(()=>0)
       s.clear=false
       s.hint=null
@@ -57,9 +58,10 @@
       s.advanceAt=s.clock+760
       s.reward=s.hint?50:100
       s.score+=s.reward
-      s.seconds=[3,6,9].includes(s.clears)?6:0
+      s.seconds=!relay&&[3,6,9].includes(s.clears)?6:0
       s.bonusTime+=s.seconds
       s.remaining+=s.seconds*1000
+      relay?.pass(s.score,s.remaining/1000)
     }
     function detect(){
       quanta.emit(s.active,1,random)

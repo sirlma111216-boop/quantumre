@@ -1,6 +1,6 @@
 'use strict'
 window.createRaidView=function(game,api){
-  const run=window.createChallengeRun(),s=run.state
+  const run=window.createChallengeRun(api.relay),s=run.state
   const $=selector=>game.querySelector(selector)
   const fmt=n=>n.toLocaleString('ko-KR')
   const hint=$('.qh-hint'),fire=$('.qh-fire'),info=$('.qh-info'),meter=$('.qh-meter')
@@ -41,11 +41,12 @@ window.createRaidView=function(game,api){
     timer()
   }
   function load(n){
+    if(api.relay)$('.raid-time span').textContent='남은 시간'
     level=window.raid.round(n)
     aim=null
     game.dataset.level=JSON.stringify(level)
     game.classList.toggle('raid-boss',n%3===0)
-    $('header small').textContent=n+'단계'+(n%3===0?' · 대장'+(n<=9?' +6초':''):'')
+    $('header small').textContent=n+'단계'+(n%3===0?' · 대장'+(!api.relay&&n<=9?' +6초':''):'')
     $('header strong').textContent=level.title
     $('.qh-tools span').innerHTML='<i></i>목표 '+level.goal+'%'
     meter.querySelector('span').textContent=level.need+'~'+level.max+'%'

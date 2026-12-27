@@ -154,7 +154,7 @@ function arcade(page,touch=false){
   }
   return {act,snap,open,fresh,state,wave,pause,miss,hit,completed,errors}
 }
-module.exports={arcade}
+module.exports={arcade,aim}
 
 if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})

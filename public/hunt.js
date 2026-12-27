@@ -54,7 +54,7 @@ window.startHunt=function(root,stage,api){
   const blue='#76faff',pink='#ff80b9',gold='#ffda7b',mint='#7fffd3',tau=2*Math.PI
   const fmt=n=>n.toLocaleString('ko-KR')
   const degrees=n=>(n>0?'+':'')+n+'°'
-  let round=0,level,settings,judgement,invaded,current,prior,ideal,peak
+  let round=(api.relay?.difficulty||1)-1,level,settings,judgement,invaded,current,prior,ideal,peak
   let hints=0,assisted=false,failures=0,trials=0,clear=false,finished=false,shot=null
   let theory=true,showPrior=false,dirty=true,clock=0,tick=0,impact=-2000,raf,w,h,deck
   const paused=()=>finished||api.paused()
