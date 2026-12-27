@@ -184,34 +184,21 @@ function quantumBrush(c){
 window.quanta={distribution,sample,board,setup,emit,quantumBrush}
 
 window.startQuantum=function(root,stage,api){
-  const lab=stage===6
-  const mystery=Math.floor(3*Math.random()), modes=['두 문 열림','두 문 + 경로 기록','왼쪽 문만 열림']
   const digits=n=>n.toLocaleString('ko-KR')
   let record=null, live=board(setup(),'내 실험')
-  let chosen=-1, note='',usedHint=false,wrong=false
   let burst=null,time=0,frameId,closed=false,prevTime=performance.now(),theory=false,refocus=false
-  if(stage===5){
-    record=board(setup(mystery),'수수께끼의 기록')
-    emit(record,2000)
-  }
   root.innerHTML='<div class="qs"><div class="qscene"><canvas role="img" aria-label="두 문과 검출판"></canvas></div><section class="qcontrol" aria-label="실험 조작"></section></div>'
   const canvas=root.querySelector('.qs canvas'),panel=root.querySelector('.qcontrol')
   const ctx=canvas.getContext('2d')
   const button=(action,label,cls='',pressed=null,off=false)=>'<button type="button" class="'+cls+'" data-qa="'+action+'"'+(pressed===null?'':' aria-pressed="'+pressed+'"')+(off?' disabled':'')+'>'+label+'</button>'
-  const main=(a,s)=>button(a,s,'qprimary')
   const row=s=>'<div class="qrow">'+s+'</div>'
   const range=(key,title)=>'<label><span class="qstat">'+title+'<b>'+live.config[key].toFixed(1)+'배</b></span><input type="range" aria-label="'+title+'" min="6" max="16" step="1" value="'+Math.round(live.config[key]*10)+'" data-qrange="'+key+'"></label>'
   const ready=()=>!api.paused()&&!closed&&!burst
-  function present(title,body,actions,hint='',choices=false){
+  function present(title,actions){
     const focused=panel.querySelector('button:focus')?.dataset.qa
     if(burst)refocus=!!focused
-    const spec=lab?'자유 실험':'최종 추리'
-    panel.innerHTML='<div class="qhead"><img alt="" src="art/hero-orbit.webp"><div><small>'+spec+'</small><strong>'+title+'</strong></div></div>'+
-      (body?'<p class="qwords">'+body+'</p>':'')+
-      (note?'<div role="status" class="qnote">'+note+'</div>':'')+
-      '<div class="qactions'+(choices?' qchoices':'')+'">'+actions+'</div>'+
-      (hint?button('hint','힌트 보기','qtip'):'')
-    panel.dataset.hint=hint
+    panel.innerHTML='<div class="qhead"><img alt="" src="art/hero-orbit.webp"><div><small>자유 실험</small><strong>'+title+'</strong></div></div>'+
+      '<div class="qactions">'+actions+'</div>'
     panel.scrollTop=0
     if(!burst&&(focused||refocus)){
       const same=focused&&panel.querySelector('[data-qa="'+focused+'"]:enabled')
@@ -221,44 +208,25 @@ window.startQuantum=function(root,stage,api){
   }
   function update(){
     canvas.setAttribute('aria-label',(record?record.title+' '+record.points.length+'개, ':'')+live.title+' '+live.points.length+'개 검출')
-    if(lab){
-      const c=live.config
-      const control=row(['왼쪽 문','오른쪽 문'].map((v,i)=>button('gate'+i,v+(c.gates&(1<<i)?' 열림':' 닫힘'),'',!!(c.gates&(1<<i)))).join(''))+
-        '<div class="qstat">경로 기록</div>'+row(['끄기','부분','완전'].map((v,i)=>button('vis'+i,v,'',c.visibility===1-i*.5,c.gates!==3)).join(''))+
-        range('gap','문 간격')+range('wave','파장')+
-        (c.gates?row([1,50,500,2000].map(n=>button('add'+n,'+'+digits(n),'',null,live.points.length>=10000)).join('')):'<div class="qnote">문을 열어야 검출할 수 있어.</div>')+
-        row(button('curve','이론 분포','',theory)+button('pin','비교판 고정','',null,!live.points.length)+button('reset','초기화'))+
-        '<div class="qmini">조건을 바꾸면 새 판을 시작해. 검출 수를 맞춰 비교해 봐. 각 판은 10,000개까지 기록해.</div>'
-      present('내가 만드는 무늬','',control)
-    }else{
-      const opts=modes.map((v,i)=>button('test'+i,v,'',i===chosen)).join('')
-      const guide='띠가 있다면 두 문과 간섭, 왼쪽으로 치우쳤다면 왼쪽 문, 중앙에 넓게 퍼졌다면 경로 기록을 의심해 봐.'
-      if(chosen<0)present('장치를 복원해 봐','위쪽에 남겨진 무늬와 비슷한 결과를 만들어야 해. 어떤 장치로 실험해 볼까?',opts,guide,true)
-      else present('무늬가 일치할까?','위아래의 <b>띠와 중심 위치</b>를 비교해 봐. 점 하나하나의 위치는 달라도 돼.',opts+main('submit','이 결과로 추리 확정'),guide)
-    }
+    const c=live.config
+    const control=row(['왼쪽 문','오른쪽 문'].map((v,i)=>button('gate'+i,v+(c.gates&(1<<i)?' 열림':' 닫힘'),'',!!(c.gates&(1<<i)))).join(''))+
+      '<div class="qstat">경로 기록</div>'+row(['끄기','부분','완전'].map((v,i)=>button('vis'+i,v,'',c.visibility===1-i*.5,c.gates!==3)).join(''))+
+      range('gap','문 간격')+range('wave','파장')+
+      (c.gates?row([1,50,500,2000].map(n=>button('add'+n,'+'+digits(n),'',null,live.points.length>=10000)).join('')):'<div class="qnote">문을 열어야 검출할 수 있어.</div>')+
+      row(button('curve','이론 분포','',theory)+button('pin','비교판 고정','',null,!live.points.length)+button('reset','초기화'))+
+      '<div class="qmini">조건을 바꾸면 새 판을 시작해. 검출 수를 맞춰 비교해 봐. 각 판은 10,000개까지 기록해.</div>'
+    present('내가 만드는 무늬',control)
   }
   function shoot(n,done){
     const start=live.points.length
     burst={start,n,age:0,duration:n-start===1?1050:n-start<100?1200:1850,done}
     api.sound('shot')
-    present('검출 중','', '<div class="qstat"><span>모인 점</span><b></b></div><div class="qtrack"><i></i></div>')
+    present('검출 중','<div class="qstat"><span>모인 점</span><b></b></div><div class="qtrack"><i></i></div>')
     progress()
   }
   function progress(){
     panel.querySelector('.qstat b').textContent=digits(live.points.length)+' / '+digits(burst.n)
     panel.querySelector('.qtrack i').style.width=live.points.length/burst.n*100+'%'
-  }
-  function challengeError(msg){
-    note=msg;wrong=true;api.sound('miss');update()
-  }
-  function finish(){
-    closed=true
-    const msg=[
-      '두 문을 열고 경로를 기록하지 않으니 간섭무늬가 나타났어.',
-      '경로를 완전히 기록하면 두 문에서 온 분포가 간섭 없이 더해져.',
-      '왼쪽 문만 열면 이 모형에서는 점이 왼쪽에 더 많이 모여.'
-    ][mystery]
-    api.done(1+Number(!usedHint)+Number(!wrong),msg)
   }
   function change(config){
     if(!record&&live.points.length)record={...live,title:'이전 판'}
@@ -266,28 +234,17 @@ window.startQuantum=function(root,stage,api){
   }
   function act(id){
     if(!ready())return
-    note=''
     const i=Number(id.slice(-1))
-    if(id==='hint'){
-      usedHint=true;note=panel.dataset.hint;update();return
+    if(id.startsWith('add'))return shoot(Math.min(10000,live.points.length+Number(id.slice(3))),update)
+    if(id.startsWith('gate'))change({...live.config,gates:live.config.gates^(1<<i)})
+    if(id.startsWith('vis')&&live.config.visibility!==1-i*.5)change({...live.config,visibility:1-i*.5})
+    if(id==='curve')theory=!theory
+    if(id==='pin'&&live.points.length){
+      record={...live,title:'고정한 판'}
+      live=board(live.config,'내 실험')
     }
-    if(lab){
-      if(id.startsWith('add'))return shoot(Math.min(10000,live.points.length+Number(id.slice(3))),update)
-      if(id.startsWith('gate'))change({...live.config,gates:live.config.gates^(1<<i)})
-      if(id.startsWith('vis')&&live.config.visibility!==1-i*.5)change({...live.config,visibility:1-i*.5})
-      if(id==='curve')theory=!theory
-      if(id==='pin'&&live.points.length){
-        record={...live,title:'고정한 판'}
-        live=board(live.config,'내 실험')
-      }
-      if(id==='reset'){record=null;live=board(setup(),'내 실험');theory=false}
-      api.sound('click');update();return
-    }
-    if(id.startsWith('test')){chosen=i;live=board(setup(i),'내 실험');return shoot(2000,update)}
-    if(id==='submit'){
-      if(chosen===mystery)return finish()
-      return challengeError('다른 조건으로 실험해 봐. 띠가 있는지, 점이 한쪽에 몰렸는지 확인해 봐.')
-    }
+    if(id==='reset'){record=null;live=board(setup(),'내 실험');theory=false}
+    api.sound('click');update()
   }
   panel.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)act(b.dataset.qa)})
   panel.addEventListener('input',e=>{
@@ -309,11 +266,10 @@ window.startQuantum=function(root,stage,api){
     const left=w*(w>650?.10:.055)+7,width=w-left*2
     const top=y+fs*1.8+7,dh=height-(top-y)-9
     const col=ref?gold:aqua
-    const shown=!ref||stage!==5
-    const key=(!shown||!config.gates)?'':config.gates===3?(config.visibility===1?'두 문 · 기록 꺼짐':config.visibility===0?'두 문 · 완전 기록':'두 문 · 부분 기록'):config.gates===1?'왼쪽 문':'오른쪽 문'
+    const key=!config.gates?'':config.gates===3?(config.visibility===1?'두 문 · 기록 꺼짐':config.visibility===0?'두 문 · 완전 기록':'두 문 · 부분 기록'):config.gates===1?'왼쪽 문':'오른쪽 문'
     const short=w<600
     const desc=short?' · '+config.gap.toFixed(1)+' / '+config.wave.toFixed(1):' · 간격 '+config.gap.toFixed(1)+' · 파장 '+config.wave.toFixed(1)
-    const info=key+(lab&&w>=385?desc:'')
+    const info=key+(w>=385?desc:'')
     box(left-13,y-4,width+26,height+8,17,'#071733b5')
     box(left-9,y,width+18,height,14,grad(y,height,'#213f66f5','#0f2646eb','#0a1941ec'),'#e5b56d')
     line(left+9,y+1,left+width-9,y+1,'#fffbd9b3')
@@ -394,7 +350,7 @@ window.startQuantum=function(root,stage,api){
     frameId=requestAnimationFrame(frame)
   }
   let prevLive,prevTheory
-  api.help(lab?'문을 열고 검출할 수를 선택하세요. 비교판을 고정하고 조건 하나만 바꾸세요. 분홍색 이론선은 각 판의 최댓값에 맞춘 확률 분포예요. 이 모형은 검출된 점만 비교해요.':'과거의 기록을 보고 같은 무늬를 재현하세요. 두 문 열림은 경로 기록이 꺼진 상태예요. 여러 번 실험할 수 있어요.')
+  api.help('문을 열고 검출할 수를 선택하세요. 비교판을 고정하고 조건 하나만 바꾸세요. 분홍색 이론선은 각 판의 최댓값에 맞춘 확률 분포예요. 이 모형은 검출된 점만 비교해요.')
   update();resize()
   frameId=requestAnimationFrame(frame)
   return ()=>{closed=true;cancelAnimationFrame(frameId);watcher.disconnect();panel.remove()}

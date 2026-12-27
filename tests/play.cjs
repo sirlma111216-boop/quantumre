@@ -341,7 +341,175 @@ function hunt(page,touch=false){
   }
   return {game,slider,value,press,idle,verify,startRound,keys,toggle,pauseMiss,trial,compare,clear}
 }
-module.exports={cannon,water,bands,hunt}
+
+// Mission 5 compares probability distributions. A sampled histogram need not
+// have an exact match, even when the two sets of controls are identical.
+function matchGame(page,touch=false){
+  const {levels,match}=require('../public/resonance.js')
+  const timeout=30000
+  const game=page.locator('.qm')
+  const keys={wave:['ArrowRight','ArrowLeft'],gap:['KeyD','KeyA'],mark:['KeyE','KeyQ'],phase:['KeyX','KeyZ']}
+  const names=Object.keys(keys)
+  const button=id=>game.locator('.qm-'+id)
+  const press=id=>button(id)[touch?'tap':'click']({timeout})
+  const slider=name=>game.locator('input[name="'+name+'"]')
+  const value=async name=>Number(await slider(name).inputValue({timeout}))
+  const state=async()=>Object.fromEntries(await Promise.all(names.map(async name=>[name,await value(name)])))
+  const wait=attrs=>page.locator('.qm'+attrs).waitFor({timeout})
+  const idle=count=>wait('[data-busy="false"][data-count="'+count+'"]')
+  let level,variant
+  async function verify(){
+    const current=await state()
+    const predicted=match(level,current)
+    const percent=await game.getAttribute('data-percent')
+    assert.ok(percent!==null&&percent.trim()!=='','Missing match percentage')
+    assert.equal(Number(percent),predicted.percent,'Displayed match percentage')
+    return predicted
+  }
+  async function startRound(n){
+    await wait('[data-round="'+n+'"][data-cleared="false"]')
+    await idle(0)
+    const id=await game.getAttribute('data-variant')
+    assert.match(id,/^[012]$/,'Missing or invalid mystery variant')
+    variant=Number(id)
+    level=levels[n-1][variant]
+    const initial=await state()
+    for(const name of names){
+      assert.equal(initial[name],level.start[name],name+' start in round '+n)
+      assert.equal(await slider(name).isEnabled(),level.active.includes(name),name+' lock in round '+n)
+    }
+    assert.equal((await verify()).win,false,'Mystery already solved on entry')
+    return variant
+  }
+  async function keyStep(name,reverse=true){
+    const before=await value(name)
+    const step=name==='phase'?5:2
+    const enabled=level.active.includes(name)
+    const grow=before<Number(await slider(name).getAttribute('max'))
+    await page.keyboard.press(keys[name][grow?0:1])
+    assert.equal(await value(name),before+(enabled?(grow?step:-step):0),name+' shortcut')
+    await verify()
+    if(reverse){
+      await page.keyboard.press(keys[name][grow?1:0])
+      assert.equal(await value(name),before,name+' reverse shortcut')
+    }
+  }
+  async function tapDial(name){
+    const control=slider(name)
+    const before=await value(name)
+    const min=Number(await control.getAttribute('min')),max=Number(await control.getAttribute('max'))
+    const up=before<=(min+max)/2
+    const box=await control.boundingBox()
+    assert.ok(box&&box.width>0&&box.height>0,'Missing '+name+' slider')
+    const x=Math.round(box.width*(up?.83:.17)),y=Math.round(box.height/2)
+    await control.tap({position:{x,y},timeout})
+    const after=await value(name)
+    assert.ok(up?after>before:after<before,'Tap did not change '+name)
+    assert.ok(after>=min&&after<=max&&(after-min)%(name==='phase'?5:2)===0,'Invalid step on '+name)
+    await verify()
+  }
+  async function toggle(id,initial,snap){
+    const pressed=()=>button(id).getAttribute('aria-pressed')
+    assert.equal(await pressed(),String(initial))
+    await press(id)
+    assert.equal(await pressed(),String(!initial))
+    if(snap)await snap()
+    await press(id)
+    assert.equal(await pressed(),String(initial))
+  }
+  async function pauseMiss(){
+    await page.keyboard.press('Space')
+    await wait('[data-busy="true"]:not([data-count="0"])')
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor({timeout})
+    const paused=Number(await game.getAttribute('data-count'))
+    assert.ok(paused>0&&paused<2000,'Expected a partially completed submission')
+    await page.waitForTimeout(850)
+    assert.equal(Number(await game.getAttribute('data-count')),paused,'Detections continued while paused')
+    await page.locator('dialog [data-act=close]').last().click({timeout})
+    await idle(2000)
+    assert.equal(await game.getAttribute('data-cleared'),'false','Incorrect match cleared the round')
+  }
+  async function trial(){
+    if(touch)await press('test')
+    else await page.keyboard.press('KeyF')
+    await wait('[data-busy="true"]')
+    for(const name of level.active)assert.ok(await slider(name).isDisabled())
+    await idle(500)
+    assert.equal(await game.getAttribute('data-cleared'),'false','Trial counts as a submission')
+    await verify()
+  }
+  async function restoreBest(){
+    const tested=await state()
+    const name=level.active[0]
+    if(touch)await tapDial(name)
+    else await keyStep(name,false)
+    await idle(0)
+    await press('best')
+    await idle(0)
+    assert.deepEqual(await state(),tested,'Did not restore best tested settings')
+    await verify()
+  }
+  async function campaign(snap){
+    let first
+    for(let n=1;n<=6;n++){
+      const id=await startRound(n)
+      if(n===1){
+        first=id
+        await snap('match-start')
+        if(!touch){
+          await pauseMiss()
+          await snap('match-miss')
+        }
+        await toggle('curve',true)
+        await toggle('merge',false,()=>snap('match-merge'))
+      }
+      if(n===2){
+        await trial()
+        await snap('match-trial')
+        await restoreBest()
+        await press('hint')
+        await snap('match-hint')
+      }
+      if(!touch){
+        for(const name of (n===1?names:level.active))await keyStep(name)
+      }else if(n!==2){
+        for(const name of level.active)await tapDial(name)
+      }
+      for(const name of level.active){
+        if(await value(name)!==level.target[name])await slider(name).fill(String(level.target[name]),{timeout})
+      }
+      const result=await verify()
+      assert.ok(result.win&&result.percent===100,'Target should give an exact match at round '+n)
+      if(n===6){
+        await trial()
+        await snap('match-final')
+        const dial=game.locator('.qm-dial').filter({has:page.locator('[name="phase"]')})
+        const change=async sign=>dial.locator('[data-step="'+sign+'"]')[touch?'tap':'click']()
+        await change(1)
+        assert.equal((await verify()).win,false,'Final stage must reject a one-step phase error')
+        await press('merge')
+        await snap('match-difference')
+        await change(-1)
+        assert.equal((await verify()).percent,100)
+        await snap('match-aligned')
+        await press('merge')
+      }
+      await press('submit')
+      await idle(2000)
+      await wait('[data-cleared="true"]')
+      assert.equal((await verify()).percent,100,'Exact submission changed the match')
+      await button('next').waitFor({timeout})
+      if(n===6)await snap('match-restored')
+      console.log('Match',n,'variant',variant,'100%')
+      await press('next')
+    }
+    await page.locator('dialog.a-complete[open]').waitFor({timeout})
+    return first
+  }
+  return {campaign,startRound}
+}
+module.exports={cannon,water,bands,hunt,matchGame}
 
 if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
@@ -511,14 +679,7 @@ if(require.main===module)(async()=>{
       await spy.press('next')
     }
     await next(5)
-    for(let i=0;i<3;i++){
-      await q('test'+i)
-      await p.locator('[data-qa=submit]').waitFor()
-      await snap('mystery'+i)
-      await q('submit')
-      await p.waitForTimeout(350)
-      if(await p.locator('dialog[open]').count())break
-    }
+    await matchGame(p).campaign(snap)
     await p.locator('dialog[open]').waitFor()
     await snap('ending')
     await act('log')

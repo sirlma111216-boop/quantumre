@@ -5,14 +5,14 @@ const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
 const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지']
 const highScore = () => Math.max(0,Number(read('ballisticScore'))||0)
-const badges = ['gun-brass','water-buoy','hero-orbit','dimension-hunter','gun-target','quantum-emitter']
+const badges = ['gun-brass','water-buoy','hero-orbit','dimension-hunter','prism-gate','quantum-emitter']
 const badge = i => '<img class="a-badge" src="art/'+badges[i]+'.webp" alt="">'
-const quests = ['', '두 성문 너머의 표적을 맞혀라', '물대포로 부표마다 다른 세기의 물결을 보내라', '파장과 문 간격을 조절해 목표 구역에 양자를 모아라', '관측 강도를 조절해 간섭무늬를 복구하고 사냥꾼을 막아라', '검출 무늬로 숨은 조건을 추리하라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
+const quests = ['', '두 성문 너머의 표적을 맞혀라', '물대포로 부표마다 다른 세기의 물결을 보내라', '파장과 문 간격을 조절해 목표 구역에 양자를 모아라', '관측 강도를 조절해 간섭무늬를 복구하고 사냥꾼을 막아라', '여섯 무늬를 재현해 마지막 차원문을 열어라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
 const insights = ['', '공은 한 번에 한 문을 지나가. 한쪽 문으로만 쏘면 다른 문 뒤에는 자국이 생기지 않아.',
   '물결의 마루와 골이 만나면 진동이 작아져. 문 하나를 닫았는데 오히려 부표가 더 크게 움직일 수도 있어!',
   '양자는 한 번에 한 점으로 검출돼. 같은 조건에서 많이 모으면 두 경로의 가능성이 간섭한 무늬가 드러나.',
   '어느 문을 지났는지 구별할 수 있는 기록이 남으면 간섭이 약해져. 사람이 기록을 읽지 않아도 그래.',
-  '한 장의 사진만으로는 원인을 구별하기 어려울 때가 있어. 조건을 하나씩 바꾸고 같은 개수로 비교하면 단서를 찾을 수 있지.']
+  '차원문이 열렸어! 점이 찍힌 자리는 매번 달라도, 같은 조건에서 많은 점을 모으면 같은 확률분포가 드러나.']
 const symbols = {
   atom:'<ellipse cx="12" cy="12" rx="11" ry="4.3"/><ellipse cx="12" cy="12" rx="11" ry="4.3" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="11" ry="4.3" transform="rotate(-60 12 12)"/><circle cx="12" cy="12" r="1.7" fill="#ffdf62" stroke="none"/>',
   play:'<path fill="currentColor" d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/>',
@@ -117,8 +117,9 @@ function home() {
 function begin(n) {
   // A page opened during deployment can have the previous index and a new
   // mission menu. Fetch the whole game once before replacing the playfield.
-  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startQuantum,window.startQuantum,window.startCannon][n]
-  if(!init||(n===3&&(!window.fringes||!window.quanta))||(n===4&&(!window.observation||!window.quanta))){
+  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startQuantum,window.startCannon][n]
+  const models={3:window.fringes,4:window.observation,5:window.resonance}
+  if(!init||(n in models&&(!models[n]||!window.quanta))){
     const url=new URL(location.href)
     const key=n===3?'reloadBands':'reloadMission'+n
     if(n<=6&&!url.searchParams.has(key)){
@@ -158,7 +159,7 @@ function begin(n) {
         '<div class="a-note">'+insights[n]+'</div>'+
         '<div class="a-actions">'+btn(end?'log':'s'+(n+1),end?'탐험 기록':'다음 미션','next','a-gold')+btn('retry','다시 도전','reset')+round('home','처음 화면')+'</div>',true,'a-complete')
       panel.querySelector('.a-summary').textContent=summary||titles[n]
-      panel.style.setProperty('--scene', 'url(art/'+['','courtyard','water-lagoon','quantum-station','quantum-station','title'][n]+(end?'.png)':'.webp)'))
+      panel.style.setProperty('--scene', 'url(art/'+['','courtyard','water-lagoon','quantum-station','quantum-station','prism-gate'][n]+'.webp)')
       sound('win')
     }
   })
