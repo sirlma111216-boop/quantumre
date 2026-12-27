@@ -133,7 +133,109 @@ function water(page){
   }
   return {game,scan,hint,slider,value,keys,startRound,align,verifyMiss,hit}
 }
-module.exports={cannon,water}
+
+// Stage 3. Exact probabilities are deterministic, individual hits are random.
+function bands(page,touch=false){
+  const {levels,solve,read,win}=require('../public/fringes.js')
+  const timeout=25000
+  const game=page.locator('.qb')
+  const slider=name=>game.locator('input[name="'+name+'"]')
+  const value=async name=>Number(await slider(name).inputValue())
+  const button=id=>game.locator('.qb-'+id)
+  const press=id=>button(id)[touch?'tap':'click']({timeout})
+  const count=async()=>Number(await game.getAttribute('data-count'))
+  const wait=state=>page.locator('.qb'+state).waitFor({timeout})
+  const idle=n=>wait('[data-busy="false"][data-count="'+n+'"]')
+  async function checkZones(n){
+    const expected=read(levels[n-1],await value('wave'),await value('gap'))
+    const seen=await button('target').evaluateAll(nodes=>nodes.map(el=>({
+      prob:parseFloat(el.dataset.prob),hits:parseFloat(el.dataset.hits)
+    })))
+    const total=await count()
+    assert.equal(seen.length,expected.length,'Wrong number of target zones')
+    if(n===6)assert.equal(seen.length,3)
+    seen.forEach(({prob,hits},i)=>{
+      assert.ok(Math.abs(prob-expected[i])<=.050001,'Theory mismatch at '+n+'/'+i+': '+prob+' vs '+expected[i])
+      assert.ok(Number.isInteger(hits)&&hits>=0&&hits<=total,'Invalid hit count at '+n+'/'+i)
+    })
+  }
+  async function startRound(n){
+    const level=levels[n-1]
+    await wait('[data-round="'+n+'"]')
+    await idle(0)
+    assert.notEqual(await game.getAttribute('data-cleared'),'true')
+    for(const name of ['wave','gap']){
+      assert.equal(await value(name),level[name],name+' initial value at round '+n)
+      assert.equal(await slider(name).isDisabled(),name==='gap'?n===1:n===2,name+' lock at round '+n)
+    }
+    assert.equal(win(level,level.wave,level.gap),false,'Round begins pre-solved')
+    await checkZones(n)
+  }
+  async function keys(name,locked=false){
+    const before=await value(name)
+    const grow=before<160
+    const pair=name==='wave'?['ArrowRight','ArrowLeft']:['KeyD','KeyA']
+    if(!grow)pair.reverse()
+    await page.keyboard.press(pair[0])
+    assert.equal(await value(name),before+(locked?0:grow?2:-2),name+' key step')
+    await page.keyboard.press(pair[1])
+    assert.equal(await value(name),before,name+' reverse key')
+  }
+  async function toggle(){
+    const curve=button('curve')
+    assert.equal(await curve.getAttribute('aria-pressed'),'true')
+    for(const state of ['false','true']){
+      await press('curve')
+      assert.equal(await curve.getAttribute('aria-pressed'),state)
+    }
+  }
+  async function beginBurst(){
+    await press('burst')
+    await wait('[data-busy="true"]:not([data-count="0"])')
+  }
+  async function pauseMiss(){
+    await beginBurst()
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor({timeout})
+    const before=await count()
+    assert.ok(before>0&&before<1000,'Expected an unfinished burst')
+    await page.waitForTimeout(750)
+    assert.equal(await count(),before,'Detections advanced during pause')
+    await page.locator('dialog [data-act=close]').last().click()
+    await idle(1000)
+    assert.notEqual(await game.getAttribute('data-cleared'),'true','Unsolved target accepted')
+    await checkZones(1)
+  }
+  async function stopEarly(){
+    await beginBurst()
+    await press('burst')
+    await wait('[data-busy="false"]')
+    const partial=await count()
+    assert.ok(partial>0&&partial<1000,'Second tap should stop the burst early')
+    await page.waitForTimeout(350)
+    assert.equal(await count(),partial,'Stopped burst kept firing')
+  }
+  async function clear(n){
+    const level=levels[n-1]
+    const solution=solve(level,await value('wave'),await value('gap'))
+    assert.ok(solution&&win(level,solution.wave,solution.gap),'No solution for round '+n)
+    for(const name of ['wave','gap']){
+      const el=slider(name)
+      if(await el.isEnabled())await el.fill(String(solution[name]))
+      assert.equal(await value(name),solution[name])
+    }
+    await idle(0)
+    await checkZones(n)
+    assert.notEqual(await game.getAttribute('data-cleared'),'true','Solution requires detections')
+    await press('burst')
+    await idle(1000)
+    await wait('[data-cleared="true"]')
+    await checkZones(n)
+    console.log('Bands',n,'wave',solution.wave,'gap',solution.gap)
+  }
+  return {game,slider,value,press,idle,checkZones,startRound,keys,toggle,pauseMiss,stopEarly,clear}
+}
+module.exports={cannon,water,bands}
 
 if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
@@ -237,18 +339,44 @@ if(require.main===module)(async()=>{
       await tides.hit()
     }
     await next(3)
-    await snap('quantum')
-    await q('first')
-    await q('pick0')
-    await q('more')
-    await q('more')
-    const counts=p.locator('[data-qa^=read]')
-    await counts.first().waitFor()
-    await snap('counts')
-    const nums=(await counts.allTextContents()).map(v=>Number(v.replace(/\D/g,'')))
-    await counts.nth(nums.indexOf(Math.min(...nums))).click()
-    await q('no')
-    await q('yes')
+    const fringes=bands(p)
+    for(let n=1;n<=6;n++){
+      await fringes.startRound(n)
+      if(n===1){
+        await snap('quantum')
+        await p.keyboard.press('Space')
+        await fringes.idle(1)
+        await snap('bands-single')
+        await fringes.press('fifty')
+        await fringes.idle(51)
+        await fringes.checkZones(n)
+        await fringes.keys('gap',true)
+        await fringes.idle(51)
+        await fringes.keys('wave')
+        await fringes.idle(0)
+        await fringes.toggle()
+        await fringes.pauseMiss()
+        await snap('bands-miss')
+        await fringes.press('hint')
+        await snap('bands-hint')
+      }else if(n===2){
+        await fringes.keys('wave',true)
+        await fringes.keys('gap')
+      }else if(n===3){
+        await fringes.stopEarly()
+      }
+      await fringes.clear(n)
+      if(n===1){
+        await snap('counts')
+        await p.keyboard.press('r')
+        await fringes.idle(2000)
+        await fringes.checkZones(n)
+        await fringes.toggle()
+        await snap('bands-2000')
+      }
+      if(n===6)await snap('bands-triple')
+      await fringes.press('next')
+    }
     await next(4)
     await q('base')
     await q('spy')
