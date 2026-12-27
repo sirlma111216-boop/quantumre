@@ -1,0 +1,115 @@
+.wt {
+  position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  overflow:hidden;background:#07162f;color:#fafdff;text-align:left;user-select:none;
+  -webkit-user-select:none;font-weight:700;letter-spacing:-.025em;word-break:keep-all;
+  --gold:#ffdc78;--aqua:#7affee;
+}
+.wt button {
+  color:inherit;touch-action:manipulation;cursor:pointer;display:inline-flex;
+  align-items:center;justify-content:center;white-space:nowrap;
+  background:#163459;border:1px solid #537caa;font-weight:800;
+  border-radius:13px;min-height:42px;padding:0 15px;
+}
+.wt button:enabled:hover {filter:brightness(1.2)}
+.wt button:enabled:active {filter:brightness(.9)}
+.wt button:focus-visible,.wt input:focus-visible {outline:3px solid white;outline-offset:3px}
+.wt button:disabled {cursor:default}
+.wt-head,.wt-dock {
+  display:flex;gap:clamp(12px,2.2vw,32px);align-items:center;justify-content:center;
+  position:relative;z-index:1;padding:clamp(12px,2.4vh,25px) 4%;
+  background:linear-gradient(130deg,#112954,#081739 65%,#132a55);
+  border-bottom:1px solid #67c9f36b;box-shadow:0 3px 30px #02153763;
+}
+.wt-num {color:var(--aqua);border:1px solid #4ac4df87;background:#05507060;border-radius:30px;
+  text-align:center;padding:7px 14px;flex-shrink:0;font:900 clamp(16px,1.3vw,21px) ui-rounded,system-ui,sans-serif}
+.wt-copy {width:clamp(425px,44vw,740px);display:grid;gap:3px;line-height:1.36}
+.wt-copy strong {font-size:clamp(19px,1.7vw,28px);letter-spacing:-.05em}
+.wt-copy div {font-size:clamp(15px,1.17vw,18px);color:#cddefd}
+.wt .wt-hint {font-size:15px;color:#ffe29a;background:#3b3846;border-color:#a8834c}
+.wt .wt-hint:disabled {opacity:.65}
+.wt-sea {position:relative;overflow:hidden}
+.wt-sea canvas {position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+.wt .wt-gate {
+  position:absolute;transform:translateX(-50%);padding:0 clamp(8px,1vw,14px);
+  width:max-content;gap:6px;min-height:clamp(37px,6vh,54px);font-size:clamp(14px,1.24vw,20px);
+  background:linear-gradient(160deg,#173257,#101c3e);box-shadow:0 4px 9px #00073866;
+  border:1px solid #ffae7b;
+}
+.wt-gate[aria-pressed=true] {background:linear-gradient(160deg,#094960,#092141);border-color:#5ffff2}
+.wt-gate b {color:#ffb681}
+.wt-gate[aria-pressed=true] b {color:var(--aqua)}
+.wt-track {
+  position:absolute;left:50%;transform:translate(-50%,-50%);
+  height:72px;touch-action:none;opacity:1;background:transparent;
+  margin:0;padding:0;border:0;border-radius:18px;appearance:none;-webkit-appearance:none;cursor:grab;
+}
+.wt-track:disabled {display:none}
+.wt-track:active {cursor:grabbing}
+.wt-track::-webkit-slider-thumb {width:32px;height:72px;appearance:none;-webkit-appearance:none;background:transparent}
+.wt-track::-moz-range-thumb {width:32px;height:72px;background:transparent;border:none}
+.wt-track::-moz-range-track {background:transparent;border:none}
+.wt-source {
+  position:absolute;bottom:8px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  color:#a8efff;letter-spacing:.04em;font-size:clamp(12px,1vw,16px);line-height:1.6;
+  text-shadow:0 1px 3px #001840;pointer-events:none
+}
+.wt-legend {
+  position:absolute;top:14px;left:16px;font-size:13px;line-height:22px;display:flex;align-items:center;
+  background:#06193abf;border-radius:24px;gap:6px;padding:5px 12px 5px 6px;pointer-events:none;
+}
+.wt-legend i {background:#63eafd;color:#052249;font-style:normal;width:21px;height:21px;text-align:center;border-radius:50%}
+.wt-legend i+i {background:#070f28;color:#b1daff;border:1px solid #698dac;margin-left:4px;line-height:19px}
+.wt-dock {
+  border-bottom:0;border-top:1px solid #67c9f36b;
+  padding-bottom:max(env(safe-area-inset-bottom),clamp(16px,3vh,36px));
+}
+.wt-meter {width:clamp(350px,38vw,690px);font-size:clamp(16px,1.3vw,22px);line-height:1.2}
+.wt-meter>div:first-child {display:flex;align-items:baseline;gap:.6em;white-space:nowrap}
+.wt-meter b {color:#eff6ff;font-size:1.4em;font-variant-numeric:tabular-nums}
+.wt-meter small {margin-left:auto;color:var(--gold);font-size:.85em}
+.wt-scale {position:relative;margin-top:9px;height:13px;background:#030c26;border-radius:10px;border:1px solid #2d5980}
+.wt-scale i {display:block;height:100%;background:#65c4ff;border-radius:10px}
+.wt-scale em {position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--gold);box-shadow:0 0 9px #ffdb537a}
+.wt-ready .wt-scale i {background:linear-gradient(90deg,#2eaef2,#64fff1);box-shadow:0 0 12px #52dfed59}
+.wt-meter.wt-ready b {color:var(--aqua)}
+.wt .wt-scan {
+  min-width:clamp(162px,15vw,230px);min-height:clamp(48px,7vh,72px);
+  font-size:clamp(18px,1.4vw,23px);background:linear-gradient(#28538c,#1a3661);
+  border-color:#6298cc;box-shadow:0 4px 0 #041131;
+}
+.wt .wt-scan.wt-ready {
+  background:linear-gradient(#ffe890,#ffb74a);color:#282045;border-color:#fff3c8;
+  box-shadow:0 4px 0 #bf6924,0 5px 22px #ffd05e30
+}
+@media(max-width:680px){
+  .wt-head,.wt-dock {gap:10px;padding-left:12px;padding-right:12px}
+  .wt-head {align-items:flex-start;padding-block:14px}
+  .wt-copy {width:100%;min-height:67px}
+  .wt-copy strong {font-size:17px}
+  .wt-copy div {font-size:13px}
+  .wt-num {font-size:13px;padding:5px 8px}
+  .wt .wt-hint {padding:0 9px;font-size:13px;min-height:33px}
+  .wt .wt-gate {gap:4px;font-size:13px;min-height:41px}
+  .wt .wt-scan {min-width:98px;font-size:16px;padding:0 10px}
+  .wt-meter {width:100%;font-size:13px}
+  .wt-meter>div:first-child {gap:5px}
+  .wt-legend {top:10px;left:10px}
+}
+@media(max-width:370px){
+  .wt-head,.wt-dock {gap:6px;padding-inline:8px}
+  .wt-copy strong {font-size:15px}
+  .wt-meter {font-size:12px}
+  .wt .wt-scan {min-width:84px;font-size:14px}
+}
+@media(max-height:530px){
+  .wt-head,.wt-dock {padding-block:6px;gap:14px}
+  .wt-copy {min-height:0;gap:0}
+  .wt-copy strong {font-size:15px}
+  .wt-copy div {font-size:12px}
+  .wt-num,.wt .wt-hint {font-size:13px;min-height:30px}
+  .wt .wt-gate {min-height:32px;padding:0 7px;gap:4px;font-size:12px}
+  .wt .wt-scan {min-height:36px;font-size:15px;min-width:120px}
+  .wt-meter {font-size:13px}
+  .wt-scale {height:9px;margin-top:4px}
+  .wt-legend {display:none}
+}

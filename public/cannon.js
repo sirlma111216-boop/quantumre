@@ -1,0 +1,326 @@
+'use strict';
+window.startCannon = function startCannon(root, stage, api) {
+  const svg = body => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" aria-hidden="true">'+body+'</svg>';
+  const reticle = svg('<circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="2"/>');
+  const meter = '<div class="cn-hits"><b></b><b></b><b></b></div>';
+  root.innerHTML = `<section class="cn-game">
+    <div class="cn-field">
+      <canvas aria-label="성문을 누르거나 좌우 방향키로 조준하세요"></canvas>
+      <button type="button" class="cn-door" aria-label="왼쪽 성문 조준"></button>
+      <button type="button" class="cn-door" aria-label="오른쪽 성문 조준"></button>
+      <div class="cn-head">
+        <div class="cn-status" role="status"></div>
+        <div class="cn-readout">왼쪽 ${meter}<i></i> 오른쪽 ${meter}</div>
+      </div>
+    </div>
+    <div class="cn-controls">
+      <div><span class="cn-label">이동</span>
+        <button class="cn-shift" aria-label="대포를 왼쪽으로 이동">${svg('<path d="m15 5-7 7 7 7"/>')}<kbd>A</kbd></button>
+        <button class="cn-shift" aria-label="대포를 오른쪽으로 이동"><kbd>D</kbd>${svg('<path d="m9 5 7 7-7 7"/>')}</button>
+      </div>
+      <div class="cn-help">성문 클릭 또는 <kbd>←</kbd> <kbd>→</kbd> 조준<br><kbd>Space</kbd> 길게 눌러 연사</div>
+      <button class="cn-assist">${reticle}조준 도움</button>
+      <button class="cn-fire">${svg('<path fill="currentColor" d="M14 2 4 14h7l-1 8 10-13h-7Z"/>')}발사 <small>길게 연사</small></button>
+    </div>
+  </section>`;
+  api.help('두 성문에 공을 각각 3개씩 통과시키세요. 성문을 누르거나 ← → 키로 조준하고 발사 버튼 또는 스페이스바를 길게 누르면 연사해요. 방어막이 생기면 A와 D 또는 이동 버튼으로 대포를 옮기세요. 조준 도움 없이 성공하면 별 하나, 한 발도 놓치지 않으면 별 하나를 더 얻어요.');
+  const $ = s => root.querySelector(s), all = s => Array.from(root.querySelectorAll(s));
+  const canvas = $('.cn-field canvas'), c = canvas.getContext('2d');
+  const field = $('.cn-field'), doors = all('.cn-door'), meters = all('.cn-hits');
+  const shifts = all('.cn-shift'), fire = $('.cn-fire'), msg = $('.cn-status');
+  const stop = new AbortController();
+  const on = (obj, evt, cb) => obj.addEventListener(evt, cb, {signal:stop.signal});
+  const sprite = name => { const im = new Image(); im.src = 'art/'+name+'.webp'; return im; };
+  const castle = sprite('castle'), cannon = sprite('ball');
+  const clamp = (x,a,b) => Math.min(b,Math.max(a,x)), mix = (x,y,t) => x+(y-x)*t;
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TAU = Math.PI*2, GOLD='#ffda58', CYAN='#71ffed', RED='#ff805d';
+
+  // Coordinates are fractions of castle height. Resizing only changes the projection.
+  const gate = [-.0505,.0505], radius=.005, opening=.017, barrier=.052, shieldPlane=.27;
+  let w,h,u,cx,gy,cy,size,dpr;
+  function resize() {
+    w=field.clientWidth; h=field.clientHeight; dpr=Math.min(2,devicePixelRatio||1);
+    canvas.width=w*dpr; canvas.height=h*dpr;
+    c.setTransform(dpr,0,0,dpr,0,0);
+    u=Math.min(w*2.05,Math.max(h*1.7,Math.min(w*.82,2*h)));
+    cx=w/2; gy=h*.426; cy=h*.818; size=Math.min(u*.203,h*.318);
+    doors.forEach((d,i)=> Object.assign(d.style,{
+      left:cx+u*gate[i]+'px', top:gy+'px',
+      width:Math.min(u*.087,Math.max(44,u*.039))+'px',height:u*.226+'px'
+    }));
+  }
+  resize();
+  const observer = new ResizeObserver(resize); observer.observe(field);
+  const keys = new Set(), hits = [[],[]], shots = [], marks = [], sparks = [];
+  let aim=0, pos=0, time=0, lastShot=-1, missed=0, usedHelp=false, startShield=null;
+  let finish=null, flashUntil=0, raf, last=performance.now(), alive=true, aimPointer;
+  const active = () => alive && finish===null && !api.paused() && !document.hidden;
+  const count = i => hits[i].length;
+  const target = () => gate.findIndex(x=>Math.abs(x-aim)+radius<=opening);
+  const blocked = (src,dst) => startShield!==null && Math.abs(mix(src,dst,shieldPlane))<barrier+radius;
+  function gun() {
+    const angle=Math.atan2(aim-pos,.22);
+    const frame=clamp(Math.round(8+angle*8.7),0,16);
+    return {frame, muzzle:pos+(frame-8)*.007};
+  }
+  function path(shot,p) {
+    return [cx+u*mix(shot.src,shot.dst,p),mix(cy-size*.28,gy,p)-Math.sin(p*Math.PI)*h*.032];
+  }
+  function say(text,tone='',hold=0) {
+    if (msg.textContent!==text) msg.textContent=text;
+    if (msg.dataset.tone!==tone) msg.dataset.tone=tone;
+    flashUntil=time+hold;
+  }
+  function guide() {
+    if (finish!==null || time<flashUntil) return;
+    const i=target();
+    if (i<0) {
+      if (startShield!==null) say((count(0)===3?'오른쪽':'왼쪽')+' 성문의 표적을 누르세요');
+      else say('두 표적에 공을 3개씩! 먼저 성문을 누르세요');
+    } else if (count(i)===3) say('통과 성공! '+(i?'왼쪽':'오른쪽')+' 표적을 누르세요','ok');
+    else if (blocked(gun().muzzle,aim)) say(i?'오른쪽 이동 버튼이나 D로 방어막을 피하세요':'왼쪽 이동 버튼이나 A로 방어막을 피하세요','warn');
+    else say('조준 완료! 발사를 길게 눌러 연사하세요','ok');
+  }
+  function fireOnce() {
+    if (!active() || time-lastShot<.21) return;
+    const src=gun().muzzle, i=target();
+    // Never spend extra ammunition on a completed door while the key is held.
+    const inbound = j=>count(j)+shots.filter(s=>s.gate===j).length;
+    if (i>=0 && inbound(i)>=3) return;
+    if (startShield===null && (inbound(0)===3 || inbound(1)===3)) return;
+    const shield=blocked(src,aim);
+    shots.push({src,dst:aim,at:time,gate:shield?-1:i,limit:shield?shieldPlane:1});
+    lastShot=time; api.sound('shot');
+  }
+  function impact(shot) {
+    const i=shot.gate, p=shot.limit, x=mix(shot.src,shot.dst,p);
+    if (i<0) {
+      missed++;
+      marks.push({x,p,at:time});
+      if (marks.length>10) marks.shift();
+      api.sound('miss');
+      say(p<1?'방어막에 막혔어요! 대포를 옮기세요':'성벽에 맞았어요. 둥근 표적을 눌러 보세요','warn',.72);
+    } else {
+      hits[i].push(x);
+      meters[i].children[count(i)-1].classList.add('active');
+      meters[i].setAttribute('aria-label',count(i)+'개 통과');
+      api.sound('hit');
+      if (count(i)===3) {
+        if (count(1-i)===3) {
+          finish=time; say('두 문 모두 통과!','ok'); release();
+        } else startShield=time;
+      }
+    }
+    if (motion) for (let j=0;j<24;j++) {
+      const theta=Math.random()*TAU,speed=.025+Math.random()*.092;
+      sparks.push({x,p,at:time,vx:Math.cos(theta)*speed,vy:Math.sin(theta)*speed,color:j%3===0?'#fff':i<0?RED:GOLD});
+    }
+  }
+  function move(dir,amount) { pos=clamp(pos+dir*amount,-.166,.166);flashUntil=0; }
+  function point(x) { aim=clamp(x,-.194,.194);flashUntil=0; }
+  function touchAim(e) {
+    const b=field.getBoundingClientRect(), x=(e.clientX-b.left-cx)/u;
+    const snap=gate.find(g=>Math.abs(g-x)<=opening && Math.abs(e.clientY-b.top-gy)<u*.12);
+    point(snap??x);
+  }
+  on(field,'pointerdown',e=>{
+    if (!active() || e.button!==0 || !e.isPrimary) return;
+    const i=doors.indexOf(e.target);
+    if (i>=0) point(gate[i]); else touchAim(e);
+    aimPointer=e.pointerId; field.setPointerCapture(e.pointerId);
+  });
+  on(field,'pointermove',e=>{if (active() && aimPointer===e.pointerId) touchAim(e);});
+  on(field,'lostpointercapture',()=>{aimPointer=undefined;});
+  doors.forEach((button,i)=>on(button,'click',e=>{if (active() && e.detail===0) point(gate[i]);}));
+  on($('.cn-assist'),'click',()=>{
+    if (!active()) return;
+    const i=target()>=0 && count(target())<3 ? target() : count(0)<3 ? 0 : 1;
+    usedHelp=true; point(gate[i]); pos=i?.14:-.14; api.sound('click');
+  });
+  function bindHold(button,key,press) {
+    on(button,'pointerdown',e=>{
+      if (!active() || e.button!==0) return;
+      button.setPointerCapture(e.pointerId); keys.add(key); press();
+    });
+    for (const evt of ['lostpointercapture','pointerup','pointercancel']) on(button,evt,()=>keys.delete(key));
+    on(button,'click',e=>{if (active() && e.detail===0) press();});
+    on(button,'contextmenu',e=>e.preventDefault());
+  }
+  shifts.forEach((btn,i)=>bindHold(btn,'move'+i,()=>move(i?1:-1,.044)));
+  bindHold(fire,'fire',fireOnce);
+  on(window,'keydown',e=>{
+    if (!active() || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (!['Space','KeyA','KeyD','ArrowLeft','ArrowRight'].includes(e.code)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    keys.add(e.code);
+    if (e.code==='Space') fireOnce();
+    if (e.code==='KeyA' || e.code==='KeyD') move(e.code==='KeyA'?-1:1,.01);
+    if (e.code.startsWith('Arrow')) point(aim+(e.code==='ArrowLeft'?-.004:.004));
+  });
+  on(window,'keyup',e=>keys.delete(e.code));
+  function release() { keys.clear(); aimPointer=undefined; }
+  on(window,'blur',release); on(document,'visibilitychange',release);
+  function tick(dt) {
+    time+=dt;
+    const left=keys.has('KeyA')||keys.has('move0'), right=keys.has('KeyD')||keys.has('move1');
+    const firing=keys.has('Space')||keys.has('fire');
+    if (left!==right) move(right?1:-1,dt*.255);
+    if (keys.has('ArrowLeft')!==keys.has('ArrowRight')) point(aim+(keys.has('ArrowLeft')?-1:1)*.117*dt);
+    if (firing) fireOnce();
+    shifts[0].classList.toggle('cn-held',left); shifts[1].classList.toggle('cn-held',right);
+    fire.classList.toggle('cn-held',firing);
+    for (let j=shots.length-1;j>=0;j--) {
+      const s=shots[j];
+      if ((time-s.at)/.45>=s.limit) {shots.splice(j,1);impact(s);}
+    }
+    guide();
+  }
+  function paint(color,width) {
+    if (width) {c.strokeStyle=color;c.lineWidth=width;c.stroke();}
+    else {c.fillStyle=color;c.fill();}
+  }
+  function dot(x,y,r,color,width) {
+    c.beginPath();c.arc(x,y,r,0,TAU);paint(color,width);
+  }
+  function line(x,y,dx,dy,color,width) {
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+dx,y+dy);paint(color,width);
+  }
+  function gradient(y,bottom,...stops) {
+    const g=c.createLinearGradient(0,y,0,bottom);
+    stops.forEach((s,i)=>g.addColorStop(i/(stops.length-1),s));return g;
+  }
+  function landscape() {
+    c.fillStyle=gradient(0,h,'#318bfa','#a0ecff','#98aa9f','#42425e');
+    c.fillRect(0,0,w,h);
+    const y=gy-u*.602;
+    if (castle.naturalWidth) c.drawImage(castle,cx-u,y,2*u,u);
+    c.fillStyle=gradient(0,h,'#101c4e78','#17144828','#15143400','#1e1a3c0f','#0b092f9e');
+    c.fillRect(0,0,w,h);
+    // Perspective marks along the cannon track
+    c.save();c.translate(cx,cy+size*.35);
+    c.fillStyle='#08143772'; c.beginPath();c.roundRect(-.19*u,-6,.38*u,12,6);c.fill();
+    for (let i=-9;i<=9;i++) line(i*.02*u,-2,0,4,i%3?'#9fb8e078':'#fffacc',2);
+    c.restore();
+    if (motion) for(let i=0;i<27;i++) {
+      const phase=i*31+time*.38;
+      dot(w*((i*.618)%1)+10*Math.sin(phase),h-(h*.75*((i*.38+time*.045)%1)),1.1+.7*Math.sin(phase),'#fff5b98c');
+    }
+  }
+  function drawDoor(i) {
+    const x=cx+gate[i]*u, cleared=count(i)===3;
+    const color=cleared?CYAN:GOLD, r=u*opening;
+    c.save();c.translate(x,gy);
+    c.shadowBlur=9;c.shadowColor=color;
+    c.beginPath();c.roundRect(-r,-u*.113,r*2,u*.226,r);paint(cleared?'#0c696de6':'#4a1c24cc');paint(color,2);
+    c.shadowBlur=0;
+    const pulse=motion?Math.sin(4.6*time)*.08:0;
+    dot(0,0,r*(1.56+pulse),'#121834ae');
+    dot(0,0,r*(1.56+pulse),color,2);
+    dot(0,0,r*1.15,color);
+    if (cleared) {
+      c.beginPath();c.moveTo(-r*.58,0);c.lineTo(-r*.1,r*.5);c.lineTo(r*.63,-r*.5);paint('#03344d',3);
+    } else {
+      dot(0,0,r*.77,'#96323e');dot(0,0,r*.4,'#fff9cb');
+      const y=-u*.073+(motion?Math.sin(4.6*time)*2:0);
+      c.beginPath();c.moveTo(-r*.53,y);c.lineTo(0,y+r*.51);c.lineTo(r*.53,y);paint(color,3);
+    }
+    hits[i].forEach((v,n)=>dot((v-gate[i])*u,u*(.042+.024*n),u*radius,CYAN));
+    c.restore();
+  }
+  function drawShield() {
+    const by=path({src:0,dst:0},shieldPlane)[1], height=Math.max(14,h*.055), half=u*barrier;
+    c.save();c.translate(cx,by);
+    c.shadowBlur=10;c.shadowColor='#ff5252';
+    c.beginPath();c.roundRect(-half,-height/2,half*2,height,4);
+    paint(gradient(-height/2,height/2,'#ee493c','#a62a45','#611742'));paint('#ffc2ad',1.5);
+    c.shadowBlur=0;
+    for(let i=-3;i<=3;i++) line(half*i/4-3,height*.29,6,-height*.58,'#ffad81',3);
+    if (target()>=0 && blocked(gun().muzzle,aim)) {
+      const dx=(target()===0?-1:1);
+      c.scale(dx,1);
+      for (let n=0;n<2;n++) {
+        const x=half+10+n*10+(motion?Math.sin(time*6)*3:0);
+        c.beginPath();c.moveTo(x,-7);c.lineTo(x+7,0);c.lineTo(x,7);paint('#562344',7);paint('#ffeb97',3);
+      }
+    }
+    c.restore();
+  }
+  function drawAim(src) {
+    const s={src,dst:aim}, blockedNow=blocked(src,aim), limit=blockedNow?shieldPlane:1;
+    const color=blockedNow?RED:(target()>=0?CYAN:'#fff');
+    const [x,y]=path(s,limit);
+    c.save();
+    c.beginPath();
+    for (let i=0;i<=20;i++) c.lineTo(...path(s,limit*i/20));
+    paint('#130f3770',5);
+    c.setLineDash([6,9]); c.lineDashOffset=motion?-time*24:0;
+    paint(color,2.5); c.setLineDash([]);
+    const r=Math.max(9,.023*u);
+    c.shadowBlur=6;c.shadowColor='#05102e';
+    dot(x,y,r,color,2);
+    for(let i=0;i<4;i++) {
+      const a=i*TAU/4;
+      line(x+Math.sin(a)*r*.7,y+Math.cos(a)*r*.7,Math.sin(a)*r*.84,Math.cos(a)*r*.84,color,2.5);
+    }
+    c.restore();
+  }
+  function drawCannon(frame,muzzle) {
+    const x=cx+u*pos, age=time-lastShot;
+    const kick=motion && age<.154?Math.sin(age*Math.PI/.154)*size*.062:0;
+    c.beginPath();c.ellipse(x,cy+size*.35,size*.36,size*.07,0,0,TAU);paint('#0c153798');
+    if (cannon.naturalWidth) {
+      c.drawImage(cannon,frame%5*350,Math.floor(frame/5)*260,350,260,x-size/2,cy-size*.37+kick,size,size*260/350);
+    }
+    if (motion && age<.11) {
+      const fx=cx+u*muzzle,fy=cy-size*.28,r=size*.18*(1-age/.11);
+      const g=c.createRadialGradient(fx,fy,0,fx,fy,r);
+      g.addColorStop(0,'#fff');g.addColorStop(.32,'#ffde70');g.addColorStop(1,'#ff800000');
+      dot(fx,fy,r,g);
+    }
+  }
+  function drawEffects() {
+    for (const s of shots) {
+      const p=(time-s.at)/.45, [x,y]=path(s,p), r=u*radius*(1+(1-p)*1.28);
+      for(let i=6;i>0;i--) {
+        if (p>i*.018) dot(...path(s,p-i*.018),r*(1-i*.12),'#ffe16b9c');
+      }
+      dot(x,y,r+1,'#6b3720');dot(x,y,r,GOLD);dot(x-r*.27,y-r*.31,r*.55,'#fffceb');
+    }
+    for (let j=marks.length-1;j>=0;j--) {
+      const m=marks[j], age=time-m.at;
+      if (age>1.5) { marks.splice(j,1); continue; }
+      const [,y]=path({src:m.x,dst:m.x},m.p),x=cx+m.x*u;
+      c.globalAlpha=Math.min(1,(1.5-age)*2);dot(x,y,u*radius*1.5,'#612034');
+      dot(x,y,u*radius*1.5,'#ffa77c',1.5);c.globalAlpha=1;
+    }
+    for (let j=sparks.length-1;j>=0;j--) {
+      const sp=sparks[j], t=(time-sp.at)/.48;
+      if (t>=1) { sparks.splice(j,1); continue; }
+      const [,y]=path({src:sp.x,dst:sp.x},sp.p);
+      dot(cx+(sp.x+sp.vx*t)*u,y+u*(sp.vy*t+.055*t*t),(1-t)*3.4,sp.color);
+    }
+  }
+  function paintFrame() {
+    const {frame,muzzle}=gun();
+    c.lineCap='round'; c.lineJoin='round';
+    landscape();drawDoor(0);drawDoor(1);
+    if(startShield!==null) drawShield();
+    if(finish===null) drawAim(muzzle);
+    drawCannon(frame,muzzle);drawEffects();
+  }
+  function loop(now) {
+    const dt=clamp((now-last)/1000,0,.08);last=now;
+    if (!api.paused() && !document.hidden) {
+      tick(dt);paintFrame();
+      if (finish!==null && time-finish>.82) {
+        api.done(1+Number(!usedHelp)+Number(!missed),'왼쪽 3개, 오른쪽 3개 통과! 공 하나는 한 문만 지나가요. 두 문 뒤에 쌓인 공의 수는 어느 쪽에 쏘았는지에 따라 달라져요.');
+        return;
+      }
+    } else release();
+    if (alive) raf=requestAnimationFrame(loop);
+  }
+  guide(); raf=requestAnimationFrame(loop);
+  return ()=>{alive=false;release();cancelAnimationFrame(raf);observer.disconnect();stop.abort();};
+};

@@ -1,0 +1,13 @@
+{
+  "name": "quantumre",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test tests/q.test.cjs && node tests/play.cjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "wrangler": "^4.177.0"
+  }
+}

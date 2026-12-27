@@ -1,0 +1,183 @@
+(() => {
+'use strict'
+const root = document.querySelector('#playfield')
+const panel = document.querySelector('#panel')
+const bar = document.querySelector('#bar')
+const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실']
+const quests = ['', '두 성문 너머의 표적을 맞혀라', '물결이 서로 지워지는 곳을 찾아라', '점 하나에서 시작해 띠를 발견하라', '경로 기록 장치의 비밀을 밝혀라', '검출 무늬로 숨은 조건을 추리하라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
+const insights = ['', '공은 한 번에 한 문을 지나가. 한쪽 문으로만 쏘면 다른 문 뒤에는 자국이 생기지 않아.',
+  '물결의 마루와 골이 만나면 진동이 작아져. 문 하나를 닫았는데 오히려 부표가 더 크게 움직일 수도 있어!',
+  '양자는 한 번에 한 점으로 검출돼. 같은 조건에서 많이 모으면 두 경로의 가능성이 간섭한 무늬가 드러나.',
+  '어느 문을 지났는지 구별할 수 있는 기록이 남으면 간섭이 약해져. 사람이 기록을 읽지 않아도 그래.',
+  '한 장의 사진만으로는 원인을 구별하기 어려울 때가 있어. 조건을 하나씩 바꾸고 같은 개수로 비교하면 단서를 찾을 수 있지.']
+const symbols = {
+  atom:'<ellipse cx="12" cy="12" rx="11" ry="4.3"/><ellipse cx="12" cy="12" rx="11" ry="4.3" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="11" ry="4.3" transform="rotate(-60 12 12)"/><circle cx="12" cy="12" r="1.7" fill="#ffdf62" stroke="none"/>',
+  play:'<path fill="currentColor" d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/>',
+  list:'<path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1" stroke-width="2.7"/>',
+  sound:'<path d="M11 4 6 8H3v8h3l5 4zM15 8a5 5 0 0 1 0 8M18 4a10 10 0 0 1 0 16"/>',
+  mute:'<path d="M11 4 6 8H3v8h3l5 4zM16 9l6 6m0-6-6 6"/>',
+  full:'<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/>',
+  small:'<path d="M8 4v5H3m18 0h-5V4M3 15h5v5m8 0v-5h5"/>',
+  help:'<path d="M8 8a4 4 0 1 1 6 3.45q-2 1-2 3M12 18.5v.3" stroke-width="2.7"/>',
+  home:'<path d="m2 11 10-9 10 9M4 10v11h6v-7h4v7h6V10"/>',
+  next:'<path d="m9 5 7 7-7 7"/>',
+  close:'<path d="M5 5l14 14M5 19 19 5"/>',
+  pause:'<path d="M8 5v14M16 5v14" stroke-width="4"/>',
+  film:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor"/>',
+  reset:'<path d="M4 11a8 8 0 1 1 1.6 6M4 4v7h7"/>',
+  star:'<path d="m12 2 3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4 1.2-7-5-5 7-1Z" fill="currentColor"/>',
+  lab:'<path d="M8 3h8m-6 0v7L3 20q0 1 1 1h16q1 0 1-1l-7-10V3M7 15h10"/>',
+  book:'<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>'
+}
+const icon = name => '<svg class="a-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9">'+symbols[name]+'</svg>'
+const btn = (id, text, sym, kind='') => '<button type="button" data-act="'+id+'" class="a-btn '+kind+'">'+(sym?icon(sym):'')+text+'</button>'
+const round = (id, label, sym=id) => '<button type="button" class="a-round" data-act="'+id+'" title="'+label+'" aria-label="'+label+'">'+icon(sym)+'</button>'
+const read = k => { try { return localStorage.getItem('adventure2.'+k) } catch { return null } }
+const save = (k,v) => { try { localStorage.setItem('adventure2.'+k,v) } catch {} }
+const best = n => Math.max(0,Math.min(3,Number(read(n))||0))
+const total = () => titles.slice(1,6).reduce((v,_,i)=>v+best(i+1),0)
+const stars = n => '<span class="a-stars" aria-label="별 '+n+'개">'+[1,2,3].map(i=>'<i class="'+(i<=n?'lit':'')+'">'+icon('star')+'</i>').join('')+'</span>'
+let muted = read('muted')==='1', stage=0, cleanup, locked=false, helpText='', finished=false
+const bg = new Audio(), voice = new Audio()
+bg.loop=true
+bg.volume=.1
+const fx = {}
+const play = a => a.play().catch(()=>{})
+function sound(type) {
+  if (muted || document.hidden) return
+  const files = {shot:'s1178',hit:'s132',miss:'s113',win:'s1180',click:'s1170'}
+  if (!files[type]) return
+  const a = fx[type] ||= new Audio('audio/'+files[type]+'.mp3')
+  a.volume=type==='click'?.1:.24
+  a.currentTime=0
+  play(a)
+}
+function syncAudio() {
+  if (muted || document.hidden || panel.open || !stage) bg.pause()
+  else play(bg)
+  if(muted || document.hidden || panel.open) {
+    Object.values(fx).forEach(a=>a.pause())
+    voice.pause()
+  }
+}
+function header() {
+  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(stage===6?'LAB':'0'+stage)+'</b>'+titles[stage]+'</div>' :
+    '<div class="a-brand">'+icon('atom')+'<span>QUANTUM <b>EDU</b></span></div>'
+  bar.innerHTML=left+'<div class="a-spacer"></div>'+
+    (!stage?'<button data-act="log" class="a-count" aria-label="탐험 기록">'+icon('star')+total()+' <small>/ 15</small></button>':'')+
+    round('help','게임 방법')+round('audio',muted?'소리 켜기':'소리 끄기',muted?'mute':'sound')+
+    (document.fullscreenEnabled?round('full',document.fullscreenElement?'전체 화면 종료':'전체 화면',document.fullscreenElement?'small':'full'):'')
+}
+function dismiss(resume=true) {
+  voice.pause()
+  panel.querySelector('video')?.pause()
+  panel.close()
+  panel.replaceChildren()
+  locked=false
+  if(resume)syncAudio()
+}
+function modal(title, body, fixed=false, style='') {
+  locked=fixed
+  panel.className=style
+  panel.innerHTML=(fixed?'':round('close','닫기'))+'<h2 id="panel-title">'+title+'</h2>'+body
+  if (!panel.open) panel.showModal()
+  panel.scrollTop=0
+  syncAudio()
+  panel.querySelector('.a-gold')?.focus({preventScroll:true})
+}
+function reset(n) {
+  cleanup?.()
+  cleanup=null
+  root.replaceChildren()
+  stage=n
+  finished=false
+  helpText=''
+  dismiss(!n)
+  document.body.className=n?'in-stage':'at-home'
+  header()
+}
+function home() {
+  reset(0)
+  root.innerHTML='<div class="a-night" aria-hidden="true"></div>'+
+    '<section class="a-hero"><h1><span>퀀텀의</span><strong>양자 대모험<em>2</em></strong></h1>'+
+    '<div class="a-tag">사라진 간섭무늬</div>'+
+    '<div class="a-main">'+btn('start',total()&&total()<15&&titles.slice(1,6).some((_,i)=>!best(i+1))?'이어하기':'모험 시작','play','a-gold')+
+    btn('map','미션 선택','list')+'</div></section>'+
+    '<nav class="a-links">'+btn('s6','자유 실험실','lab')+btn('film','실험 영상','film')+btn('log','탐험 기록','book')+'</nav>'
+  const sky=root.querySelector('.a-night')
+  for(let i=0;i<44;i++){
+    const star=document.createElement('i')
+    star.style.cssText='left:'+Math.random()*98+'%;top:'+Math.random()*90+'%;animation-delay:-'+Math.random()*4+'s'
+    sky.append(star)
+  }
+}
+function begin(n) {
+  reset(n)
+  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94'][n]+'.mp3'
+  syncAudio()
+  const init = n===1?window.startCannon:n===2?window.startWater:window.startQuantum
+  cleanup=init(root,n,{
+    paused:()=>panel.open||document.hidden||stage!==n,
+    help:t=>helpText=t,
+    sound,
+    done:(score,summary)=>{
+      if(stage!==n || finished)return
+      finished=true
+      const earned=Math.min(3,Math.max(1,Math.floor(score)||1))
+      save(n,Math.max(earned,best(n)))
+      const end=n===5
+      modal(end?'사건 해결!':'미션 성공!',stars(earned)+'<p class="a-summary"></p>'+
+        '<div class="a-note">'+insights[n]+'</div>'+
+        '<div class="a-actions">'+btn(end?'log':'s'+(n+1),end?'탐험 기록':'다음 미션','next','a-gold')+btn('retry','다시 도전','reset')+round('home','처음 화면')+'</div>',true,'a-complete')
+      panel.querySelector('.a-summary').textContent=summary||titles[n]
+      sound('win')
+    }
+  })
+}
+function map() {
+  modal('미션 선택','<div class="a-list">'+titles.slice(1).map((name,i)=>
+    '<button data-act="s'+(i+1)+'"><b>'+(i===5?icon('lab'):'0'+(i+1))+'</b><span>'+name+'<small>'+quests[i+1]+'</small></span>'+
+    (i<5?stars(best(i+1)):'')+icon('next')+'</button>').join('')+'</div>'+ (stage?btn('home','처음 화면','home'):''))
+}
+function log() {
+  modal('탐험 기록 · '+total()+' / 15','<div class="a-list a-log">'+titles.slice(1,6).map((name,i)=>
+    '<button data-act="s'+(i+1)+'"><span>'+name+' '+stars(best(i+1))+'<small>'+(best(i+1)?insights[i+1]:quests[i+1])+'</small></span>'+icon('next')+'</button>').join('')+'</div>'+
+    '<p class="a-tiny">이 브라우저에 미션별 최고 별점이 저장돼요.</p><div class="a-actions">'+btn('s6','자유 실험실','lab','a-gold')+btn('home','처음 화면','home')+'</div>',finished)
+}
+function pause() {
+  if(!stage||panel.open)return
+  modal('잠시 멈춤','<p>'+titles[stage]+'</p><div class="a-actions">'+btn('close','계속하기','play','a-gold')+btn('retry','다시 시작','reset')+btn('map','미션 선택','list')+btn('home','처음 화면','home')+'</div>')
+}
+function start() {
+  const next = titles.slice(1,6).findIndex((_,i)=>!best(i+1))+1
+  if(next>1){begin(next);return}
+  modal('퀀텀의 구조 요청','<div class="a-intro"><img src="art/guide.webp" alt="퀀텀"><p>성 뒤에 있던 빛의 띠가 사라졌어!<br>차원사냥꾼이 무슨 짓을 한 걸까?</p></div><div class="a-note">먼저 대포로 두 성문 뒤의 표적을 맞혀 보자. 한 번에 공 하나가 어느 문을 지나는지 잘 봐!</div>'+btn('s1','성문으로 출발','play','a-gold'))
+  if(!muted){voice.src='audio/0-1.mp3';play(voice)}
+}
+const actions = {
+  home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
+  help:()=>{
+    modal('게임 방법','<div class="a-note a-help"></div>'+btn('close','확인',null,'a-gold'))
+    panel.querySelector('.a-help').textContent=helpText||'성문에서 시작해 다섯 미션을 해결하세요. 미션 선택에서 원하는 곳으로 바로 갈 수 있어요.\n\n컴퓨터는 마우스와 키보드, 휴대폰은 화면 버튼을 사용해요. 왼쪽 위 일시 정지 또는 Esc로 미션을 바꾸거나 처음으로 돌아갑니다.\n\n자유 실험실에서는 두 문 사이 거리와 파장을 직접 바꾸며 검출 무늬를 비교해 보세요.'
+  },
+  audio:()=>{muted=!muted;save('muted',muted?'1':'0');header();syncAudio()},
+  full:async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{modal('전체 화면','<p>이 브라우저에서 전체 화면을 사용할 수 없어요.</p>')}},
+  film:()=>{modal('이중슬릿 실험','<video controls playsinline src="experiment.mp4" aria-label="이중슬릿 실험 영상"></video>','', 'a-film');const v=panel.querySelector('video');v.muted=muted;play(v)}
+}
+document.addEventListener('click',e=>{
+  const id=e.target.closest('[data-act]')?.dataset.act
+  if(!id)return
+  if(/^s[1-6]$/.test(id))begin(+id[1])
+  else actions[id]?.()
+})
+document.addEventListener('fullscreenchange',header)
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!panel.open&&stage&&!e.repeat){e.preventDefault();pause()}
+})
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){pause();panel.querySelector('video')?.pause()}
+  syncAudio()
+})
+panel.addEventListener('cancel',e=>{e.preventDefault();if(!locked)dismiss()})
+home()
+})()
