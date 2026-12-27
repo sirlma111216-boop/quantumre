@@ -1,6 +1,6 @@
 'use strict'
 window.startHunt=function(root,stage,api){
-  const {levels,config,check,solve}=window.observation
+  const {levels,config,solve}=window.observation
   const {board,distribution,emit,quantumBrush}=window.quanta
   const titles=['사라진 줄무늬','추적 신호','갈라진 감시망','뒤틀린 위상','엇갈린 신호','마지막 방어선']
   const briefs=[
@@ -36,6 +36,8 @@ window.startHunt=function(root,stage,api){
     '<div class="qh-actions"><button class="qh-test">시험 발사<small>500개</small></button><button class="qh-fire">복구 발사<small>2,000개</small></button><button class="qh-next" hidden></button></div>'+
     '</section></section>'
   const $=s=>root.querySelector(s),game=$('.qh'),canvas=$('canvas'),c=canvas.getContext('2d')
+  const raid=stage===10?window.createRaidView(game,api):null
+  const {check}=raid?window.raid:window.observation
   const {box,ellipse,line,text,shine,grad,rig}=quantumBrush(c)
   const bot=new Image()
   bot.src='art/dimension-hunter.webp'
@@ -43,6 +45,9 @@ window.startHunt=function(root,stage,api){
   const test=$('.qh-test'),fire=$('.qh-fire'),next=$('.qh-next')
   const sliders=Array.from(root.querySelectorAll('input'))
   const [left,right,phase]=sliders
+  const rowOf=el=>el.closest('.qh-dial')
+  const minus=el=>rowOf(el).querySelector('button')
+  const plus=el=>rowOf(el).lastElementChild
   const controller=new AbortController()
   const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controller.signal})
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -56,22 +61,24 @@ window.startHunt=function(root,stage,api){
   const state=()=>({left:+left.value,right:+right.value,phase:+phase.value})
   const count=()=>current.points.length
   function start(){
-    level=levels[round];clear=false;hints=0;impact=-2000
+    level=raid?raid.load(round+1):levels[round];clear=false;hints=0;impact=-2000
     prior=null;showPrior=false
     game.dataset.round=round+1
-    $('header strong').textContent=titles[round]
+    if(!raid)$('header strong').textContent=titles[round]
     for(const slider of sliders)slider.value=level.start[slider.name]
     const label=level.linked?'두 문 관측 강도':'왼쪽 관측'
-    left.parentNode.querySelector('span').textContent=label
+    rowOf(left).querySelector('span').textContent=label
     left.setAttribute('aria-label',label)
-    left.previousElementSibling.setAttribute('aria-label',label+' 줄이기')
-    left.nextElementSibling.setAttribute('aria-label',label+' 늘리기')
-    right.parentNode.hidden=level.linked
-    phase.parentNode.hidden=!level.phaseOn
+    minus(left).setAttribute('aria-label',label+' 줄이기')
+    plus(left).setAttribute('aria-label',label+' 늘리기')
+    rowOf(right).hidden=level.linked
+    rowOf(phase).hidden=!level.phaseOn
     invaded=board(config(level,level.start))
     invaded.state=level.start
     emit(invaded,2000)
-    ideal=distribution(config(level,{left:0,right:0,phase:level.target})).weights
+    const reference=config(level,{left:0,right:0,phase:level.target})
+    if(raid)reference.visibility=level.goal/100
+    ideal=distribution(reference).weights
     peak=Math.max(...distribution(config(level,{left:0,right:0,phase:0})).weights)
     tune(true)
   }
@@ -81,6 +88,7 @@ window.startHunt=function(root,stage,api){
     const s=state()
     if(!initial){
       if(sliders.every(el=>s[el.name]===settings[el.name]))return
+      if(raid&&!raid.begin())return
       if(count())prior=current
     }
     settings=s;judgement=check(level,s)
@@ -88,13 +96,7 @@ window.startHunt=function(root,stage,api){
     current.state=s
     dirty=true;controls();message()
   }
-  function controls(){
-    const {power,error,win}=judgement
-    game.dataset.busy=String(!!shot)
-    game.dataset.count=count()
-    game.dataset.cleared=String(clear)
-    game.dataset.power=power
-    game.classList.toggle('qh-ready',win)
+  function campaignControls({power,win}){
     $('header small').textContent='작전 '+(round+1)+' / '+levels.length+(clear?'　복구 성공!':'')
     const destroyed=round+Number(clear)
     Array.from($('.qh-shield div').children).forEach((item,i)=>item.classList.toggle('gone',i<destroyed))
@@ -104,24 +106,34 @@ window.startHunt=function(root,stage,api){
     meter.classList.toggle('met',power>=level.need)
     meter.querySelector('i').style.width=power+'%'
     meter.querySelector('b').style.left=level.need+'%'
-    for(const el of sliders){
-      const row=el.parentNode,isPhase=el===phase
-      const min=el===left?level.minLeft:level.minRight
-      const ok=isPhase?error<=level.tolerance:+el.value>=min
-      el.disabled=row.hidden||!!shot||clear
-      el.previousElementSibling.disabled=el.disabled||el.value===el.min
-      el.nextElementSibling.disabled=el.disabled||el.value===el.max
-      el.style.setProperty('--fill',(el.value-el.min)/(el.max-el.min)*100+'%')
-      row.classList.toggle('met',ok&&(isPhase||min>0))
-      row.querySelector('output').textContent=isPhase?degrees(+el.value):el.value+'%'
-      row.querySelector('small').textContent=isPhase?'오차 '+error+'° / '+level.tolerance+'° 이내':min?'추적 '+min+'% 이상':''
-    }
     test.disabled=fire.disabled=!!shot
     test.hidden=fire.hidden=clear
     next.hidden=!clear
     next.textContent=round===levels.length-1?'작전 완료':'다음 방어막 →'
     hint.disabled=!!shot||clear||win||hints===2
     hint.textContent=hints===0?'힌트':hints===1?'추가 힌트':'힌트 켬'
+  }
+  function controls(){
+    const {power,error,win}=judgement
+    game.dataset.busy=String(!!shot)
+    game.dataset.count=count()
+    game.dataset.cleared=String(clear)
+    game.dataset.power=power
+    game.classList.toggle('qh-ready',win)
+    if(raid)raid.controls(judgement,!!shot,clear)
+    else campaignControls(judgement)
+    for(const el of sliders){
+      const row=rowOf(el),isPhase=el===phase
+      const min=el===left?level.minLeft:level.minRight
+      const ok=isPhase?error<=level.tolerance:+el.value>=min
+      el.disabled=row.hidden||!!shot||clear
+      minus(el).disabled=el.disabled||el.value===el.min
+      plus(el).disabled=el.disabled||el.value===el.max
+      el.style.setProperty('--fill',(el.value-el.min)/(el.max-el.min)*100+'%')
+      row.classList.toggle('met',ok&&(isPhase||min>0))
+      row.querySelector('output').textContent=isPhase?degrees(+el.value):el.value+'%'
+      row.querySelector('small').textContent=isPhase&&level.phaseOn?'오차 '+error+'° / '+level.tolerance+'° 이내':min?'추적 '+min+'% 이상':''
+    }
     compare.disabled=!prior||!!shot
     compare.setAttribute('aria-pressed',String(showPrior))
     compare.textContent=showPrior?'침입 직후':'직전 실험'
@@ -129,6 +141,7 @@ window.startHunt=function(root,stage,api){
     canvas.setAttribute('aria-label',reference+'과 내 검출판 비교. 간섭 계수 '+power+'%, '+(shot?'검출 중':fmt(count())+'개 검출'))
   }
   function message(){
+    if(raid)return raid.message(judgement,count(),clear)
     if(clear){info.textContent=findings[round];return}
     if(judgement.win){info.textContent='복구 조건 달성! 복구 발사로 사냥꾼의 방어막을 깨세요.';return}
     if(hints){
@@ -156,11 +169,15 @@ window.startHunt=function(root,stage,api){
   }
   for(const el of sliders){
     on(el,'input',()=>tune())
-    on(el.previousElementSibling,'click',()=>adjust(el,-1))
-    on(el.nextElementSibling,'click',()=>adjust(el,1))
+    on(minus(el),'click',()=>adjust(el,-1))
+    on(plus(el),'click',()=>adjust(el,1))
   }
   on(hint,'click',()=>{
     if(paused()||hint.disabled)return
+    if(raid){
+      if(!raid.begin())return
+      raid.guide(settings)
+    }
     assisted=true;hints++;controls();message();api.sound('click')
   })
   on(curve,'click',()=>{
@@ -173,18 +190,18 @@ window.startHunt=function(root,stage,api){
     showPrior=!showPrior;dirty=true;controls()
   })
   function shoot(trial){
-    if(paused()||shot||clear)return
+    if(paused()||shot||clear||(raid&&!raid.begin()))return
     if(count()){
       prior=current
       current=board(config(level,settings))
       current.state=settings
     }
-    shot={trial,age:0,n:trial?500:2000,duration:trial?1100:2250}
+    shot={trial,age:0,n:trial?500:2000,duration:raid?(trial?720:1100):(trial?1100:2250)}
     info.textContent=trial?'시험 중 · 점이 많이 모이는 곳을 살펴보세요.':'복구 중 · 새 검출판에 간섭무늬를 모으고 있어요.'
     dirty=true;controls();api.sound('shot')
   }
   function advance(){
-    if(!clear||paused())return
+    if(raid||!clear||paused())return
     if(round+1<levels.length){round++;start();api.sound('click');return}
     finished=true
     api.done(1+Number(!assisted)+Number(failures<=2),'방어막 6개 파괴 · 시험 '+trials+'회 · 복구 실패 '+failures+'회')
@@ -211,6 +228,7 @@ window.startHunt=function(root,stage,api){
     if(trial){trials++;api.sound('click')}
     else if(judgement.win){clear=true;impact=clock;api.sound('hit')}
     else{failures++;api.sound('miss')}
+    if(raid&&!trial)raid.land(judgement,clock)
     controls();message()
   }
   function resize(){
@@ -287,8 +305,9 @@ window.startHunt=function(root,stage,api){
     c.clearRect(0,deck,w,depth)
     const age=(clock-impact)/1000
     const time=reduced?0:clock
-    const scale=Math.min(w*.224,depth*.65,208)
-    const x=w*.84,y=deck+depth*.62+Math.sin(time*.0028)*scale*.025
+    const boss=raid&&level.n%3===0
+    const scale=boss?Math.min(w*.29,depth*.74,260):Math.min(w*.224,depth*.65,208)
+    const x=w*.84,y=deck+depth*(boss?.605:.62)+Math.sin(time*.0028)*scale*.025
     const cx=w/2,cy=deck+depth*.67
     const gap=level.gap*w*.119,gy=deck+depth*.23
     c.save();c.beginPath();c.rect(0,deck,w,depth);c.clip()
@@ -304,20 +323,22 @@ window.startHunt=function(root,stage,api){
       }
     }
     rig(w,deck,depth,current.config,reduced?null:shot,time,settings,true)
-    if(shot&&!shot.trial&&shot.age>1550&&!reduced){
-      const t=Math.min(1,(shot.age-1550)/700),col=judgement.win?mint:gold
+    const beamTime=raid?380:700
+    if(shot&&!shot.trial&&shot.age>shot.duration-beamTime&&!reduced){
+      const t=Math.min(1,1+(shot.age-shot.duration)/beamTime),col=judgement.win?mint:gold
       c.save();c.shadowBlur=10;c.shadowColor=col
       line(cx,cy,cx+(x-cx)*t,cy+(y-cy)*t,col,3)
       shine(cx+(x-cx)*t,cy+(y-cy)*t,20,'#cafffff5');c.restore()
     }
-    const final=round===levels.length-1
+    const final=!!raid||round===levels.length-1
     const damage=clear?Math.min(1,reduced?1:age*1.7):0
     c.save()
     c.translate(x,y)
     if(!reduced)c.rotate(clear?damage*.28+Math.sin(age*30)*Math.max(0,1-age)*.3:Math.sin(time*.0019)*.035)
     c.globalAlpha=1-damage*(final?1:.55)
     shine(0,0,scale*.72,clear?'#54fffab4':'#ff0c886d')
-    if(bot.naturalWidth)c.drawImage(bot,-scale*.5,-scale*.51,scale,scale)
+    const hunter=boss&&raid.boss.naturalWidth?raid.boss:bot
+    if(hunter.naturalWidth)c.drawImage(hunter,-scale*.5,-scale*.51,scale,scale)
     c.restore()
     if(clear&&!reduced&&age<1){
       c.save();c.globalAlpha=1-age
@@ -331,17 +352,33 @@ window.startHunt=function(root,stage,api){
     if(clear&&final&&damage===1)text('격퇴 성공!',x,y,Math.min(22,w*.04),mint)
     c.restore()
   }
+  if(raid)on(document,'visibilitychange',()=>{
+    if(document.hidden)raid.tick(performance.now(),false,clock)
+  })
   function frame(t){
     if(finished)return
     raf=requestAnimationFrame(frame)
-    if(paused()||w<40||h<40){tick=t;return}
+    if(paused()||w<40||h<40){
+      raid?.tick(t,false,clock)
+      tick=t;return
+    }
     if(t-tick<30)return
     const dt=Math.min(t-tick,105);tick=t;clock+=dt
+    raid?.tick(t,true,clock)
     if(shot)detect(dt)
+    // A recovery launched before zero still lands and may earn more time.
+    if(raid&&!shot&&(!clear||clock-impact>=770)){
+      if(raid.expired()){
+        finished=true
+        raid.finish(trials)
+        return
+      }
+      if(clear){round++;start()}
+    }
     if(dirty)plots()
     field()
   }
-  api.help('사냥꾼이 어느 문을 지나는지 기록해 띠를 지웠어요. 관측 강도는 그 문을 지날 때 경로가 기록될 확률이에요. 간섭 계수는 두 경로의 간섭항이 남은 비율이에요. 어느 한쪽이라도 100% 기록되면 경로가 구별돼 간섭이 사라져요. 사람이 화면을 보는 것과는 무관해요.\n\n간섭 계수를 목표 이상으로 높이고 추적에 필요한 최소 기록은 남기세요. 위상이 열리면 금빛 점선과 청록색 곡선의 봉우리 위치를 맞추세요. 목표는 새로운 검출판에서 띠를 회복하는 거예요.\n\n← →로 두 문 또는 왼쪽, A D로 오른쪽, Q E로 위상을 바꿔요. Shift는 다섯 칸, F는 500개 시험, Space는 2,000개 복구 발사예요. 매번 새 판을 씁니다. 시험은 무료예요. 힌트 없이 복구 실패 2회 이내로 완주하면 별 3개예요.')
+  if(!raid)api.help('사냥꾼이 어느 문을 지나는지 기록해 띠를 지웠어요. 관측 강도는 그 문을 지날 때 경로가 기록될 확률이에요. 간섭 계수는 두 경로의 간섭항이 남은 비율이에요. 어느 한쪽이라도 100% 기록되면 경로가 구별돼 간섭이 사라져요. 사람이 화면을 보는 것과는 무관해요.\n\n간섭 계수를 목표 이상으로 높이고 추적에 필요한 최소 기록은 남기세요. 위상이 열리면 금빛 점선과 청록색 곡선의 봉우리 위치를 맞추세요. 목표는 새로운 검출판에서 띠를 회복하는 거예요.\n\n← →로 두 문 또는 왼쪽, A D로 오른쪽, Q E로 위상을 바꿔요. Shift는 다섯 칸, F는 500개 시험, Space는 2,000개 복구 발사예요. 매번 새 판을 씁니다. 시험은 무료예요. 힌트 없이 복구 실패 2회 이내로 완주하면 별 3개예요.')
   start();resize()
   const watcher=new ResizeObserver(resize)
   watcher.observe(canvas)

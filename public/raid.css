@@ -1,0 +1,84 @@
+.raid-game{--dial-knob:22px}
+.raid-game .qh-panel{background:linear-gradient(150deg,#301745fa,#181c48f7 48%,#0a2142fa);gap:clamp(10px,2.2vh,26px)}
+.raid-game.raid-boss .qh-panel{background:linear-gradient(155deg,#641849f5,#241645fa 43%,#101e43)}
+.raid-hud{display:flex;align-items:center;gap:12px;position:relative;padding-bottom:16px}
+.raid-hud img{width:3.3em;filter:drop-shadow(0 0 8px #ffac464d)}
+.raid-time,.raid-total{display:flex;flex-direction:column;gap:1px;color:var(--soft);line-height:1.2}
+.raid-total{margin-left:auto;text-align:right;color:var(--aqua)}
+.raid-time strong,.raid-total strong{font-size:1.66em;color:var(--gold)}
+.raid-total strong{color:white}
+.raid-hud span{font-size:.9em}
+.raid-countdown{position:absolute;inset:auto 0 1px;height:6px;border-radius:10px;background:#101831}
+.raid-countdown i{display:block;width:100%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#ef8b45,#ffea85);transform-origin:left;box-shadow:0 0 8px #ffbc5f88}
+.raid-low .raid-countdown i{background:#ff539b}
+.raid-low .raid-time strong{color:var(--pink)}
+.raid-game header small{font-size:.97em}
+.raid-game .qh-track b{left:var(--start);width:var(--span);background:#ffc33440;border:2px solid var(--gold);border-radius:4px;box-shadow:0 0 7px #ffbc603c}
+.raid-game .qh-track:before{content:"";position:absolute;height:calc(100% + 6px);top:-3px;left:var(--center);border-left:2px dashed var(--gold);transform:translateX(-50%)}
+.raid-game .qh-track i:after{content:"";position:absolute;z-index:1;top:50%;left:100%;transform:translate(-50%,-50%);width:10px;height:10px;border-radius:50%;background:#061a36;border:3px solid white;box-shadow:0 0 9px #41ebff}
+.raid-game .qh-meter.met .qh-track i:after{background:#0fb986}
+.raid-slider{display:flex;position:relative;align-items:center}
+.raid-slider:after,.raid-slider:before{position:absolute;pointer-events:none;transform:translateX(-50%);z-index:1}
+.raid-min .raid-slider:before{content:"";height:15px;width:3px;left:calc((100% - var(--dial-knob))*var(--min) + var(--dial-knob)/2);border-radius:4px;background:var(--gold);box-shadow:0 0 3px #221251}
+.raid-aim .raid-slider:after{content:"";width:9px;height:9px;left:calc((100% - var(--dial-knob))*var(--goal) + var(--dial-knob)/2);background:var(--mint);border:2px solid #0d335a;transform:translateX(-50%) rotate(45deg)}
+.raid-gain{position:absolute;bottom:9%;left:5%;pointer-events:none;padding:.5em .8em;border-radius:1em;border:1px solid var(--mint);background:#0d203dfa;color:var(--mint);font-size:clamp(14px,1.65vw,32px);box-shadow:0 0 20px #43fff750}
+.raid-gain.raid-miss{color:var(--pink);border-color:var(--pink);box-shadow:0 0 20px #ff438650}
+.raid-intro .a-note b{color:var(--sun)}
+@media(max-height:745px),(max-width:1020px){
+  .raid-game .qh-panel{gap:10px}
+  .raid-hud{padding-bottom:12px}
+  .raid-time strong,.raid-total strong{font-size:1.46em}
+}
+@media(max-width:750px) and (orientation:portrait),(max-width:540px),(max-height:600px) and (orientation:landscape){
+  .raid-game .qh-panel{gap:6px}
+  .raid-hud,.raid-time,.raid-total{gap:6px}
+  .raid-time,.raid-total{flex-direction:row;align-items:center}
+  .raid-hud{padding-bottom:8px}
+  .raid-hud img{width:1.8em}
+  .raid-hud span{font-size:.81em}
+  .raid-countdown{height:4px}
+  .raid-time strong,.raid-total strong{font-size:1.27em}
+  .raid-game header small{font-size:.9em}
+  .raid-game .qh-panel header>div{gap:7px}
+  .raid-game .qh-track i:after{width:8px;height:8px;border-width:2px}
+  .raid-gain{font-size:12px;bottom:6%;padding:.36em .56em}
+}
+@media(max-height:600px) and (orientation:landscape){
+  .raid-game{--dial-knob:17px}
+  .raid-game .qh-panel{gap:4px}
+  .raid-game .qh-panel header strong{font-size:14px}
+  .raid-game .qh-hint{font-size:11px}
+}
+@media(max-height:355px) and (orientation:landscape),(max-height:640px) and (orientation:portrait){
+  .raid-game .qh-panel{gap:3px}
+  .raid-game .qh-hint{padding:4px 7px}
+  .raid-game .qh-info{line-height:1.24;min-height:2.48em;font-size:12px}
+  .raid-game .qh-dial button,.raid-game .qh-dial input{height:23px}
+}
+@media(max-width:540px) and (orientation:landscape),(max-height:535px) and (orientation:portrait){
+  .raid-game{font-size:12px}
+  .raid-game .qh-panel{padding:4px 7px 6px;max-height:59dvh;gap:3px}
+  .raid-game .qh-actions button{min-height:31px;padding:4px 2px}
+  .raid-game .qh-actions small{font-size:11px;margin-left:3px}
+  .raid-game .qh-meter{padding:3px 7px 7px}
+  .raid-game .qh-meter strong{font-size:14px}
+  .raid-game .qh-track{height:5px;margin-top:4px}
+  .raid-game .qh-panel header strong{font-size:14px}
+  .raid-game .qh-dial output{font-size:13px}
+  .raid-game .qh-inputs{gap:2px}
+  .raid-game .qh-info{font-size:11px;line-height:1.2;min-height:2.4em}
+}
+@media(max-width:540px) and (orientation:landscape){
+  .raid-game{grid-template-columns:minmax(0,1fr) min(54vw,260px);grid-template-rows:100%}
+  .raid-game .qh-panel{max-height:none}
+  .raid-game .qh-tools{display:grid;grid-template-columns:1fr 1fr;gap:3px;font-size:10px}
+  .raid-game .qh-tools button{font-size:11px;padding:3px 4px}
+  .raid-game .qh-hint{font-size:10px}
+}
+@media(max-height:355px) and (orientation:landscape){
+  #panel.raid-intro{padding:10px 16px}
+  .raid-intro .arc-prizes img{height:27px;width:27px}
+  .raid-intro .arc-prizes>div{padding:3px}
+  .raid-intro .a-note br+br{display:none}
+  .raid-intro .a-btn{min-height:35px;padding:6px 16px;font-size:15px}
+}
