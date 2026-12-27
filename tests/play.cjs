@@ -235,7 +235,113 @@ function bands(page,touch=false){
   }
   return {game,slider,value,press,idle,checkZones,startRound,keys,toggle,pauseMiss,stopEarly,clear}
 }
-module.exports={cannon,water,bands}
+
+// Mission 4. Select dial settings with the model and use the public controls
+// for both the short trial and the full restoration.
+function hunt(page,touch=false){
+  const {levels,check,solve}=require('../public/observation.js')
+  const timeout=25000
+  const game=page.locator('.qh')
+  const slider=name=>game.locator('input[name="'+name+'"]')
+  const value=async name=>Number(await slider(name).inputValue())
+  const button=id=>game.locator('.qh-'+id)
+  const press=id=>button(id)[touch?'tap':'click']({timeout})
+  const wait=state=>page.locator('.qh'+state).waitFor({timeout})
+  const idle=n=>wait('[data-busy="false"][data-count="'+n+'"]')
+  const names=['left','right','phase']
+  const settings=async()=>Object.fromEntries(await Promise.all(names.map(async name=>[name,await value(name)])))
+  async function verify(n){
+    const level=levels[n-1],s=await settings()
+    if(level.linked)assert.equal(s.left,s.right,'Linked detectors disagree')
+    if(!level.phaseOn)assert.equal(s.phase,0,'Locked phase was changed')
+    const expected=check(level,s)
+    const power=await game.getAttribute('data-power')
+    assert.match(power,/^\d+$/)
+    assert.equal(Number(power),Math.round(expected.power),'Visibility at round '+n)
+    return expected
+  }
+  async function startRound(n){
+    const level=levels[n-1]
+    await wait('[data-round="'+n+'"][data-cleared="false"]')
+    await idle(0)
+    for(const name of names){
+      const locked=name==='right'?level.linked:name==='phase'?!level.phaseOn:false
+      assert.equal(await slider(name).isDisabled(),locked,name+' lock at round '+n)
+      assert.equal(await value(name),level.start[name],name+' initial value at round '+n)
+    }
+    assert.equal((await verify(n)).win,false,'Round '+n+' already solved')
+  }
+  async function keys(n,name,afterStep){
+    const before=await value(name)
+    const step=name==='phase'?5:1
+    const grow=before<(name==='phase'?180:100)
+    const locked=await slider(name).isDisabled()
+    const pair={left:['ArrowRight','ArrowLeft'],right:['KeyD','KeyA'],phase:['KeyE','KeyQ']}[name]
+    if(!grow)pair.reverse()
+    await page.keyboard.press(pair[0])
+    assert.equal(await value(name),before+(locked?0:grow?step:-step),name+' key step')
+    await verify(n)
+    if(afterStep)await afterStep()
+    await page.keyboard.press(pair[1])
+    assert.equal(await value(name),before,name+' reverse key')
+    await verify(n)
+  }
+  async function toggle(){
+    assert.equal(await button('curve').getAttribute('aria-pressed'),'true')
+    for(const state of ['false','true']){
+      await press('curve')
+      assert.equal(await button('curve').getAttribute('aria-pressed'),state)
+    }
+  }
+  async function pauseMiss(){
+    await page.keyboard.press('Space')
+    await wait('[data-busy="true"]:not([data-count="0"])')
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor({timeout})
+    const before=Number(await game.getAttribute('data-count'))
+    assert.ok(before>0&&before<2000,'Expected an incomplete restoration')
+    assert.ok(await slider('left').isDisabled(),'Detector still enabled in flight')
+    await page.waitForTimeout(850)
+    assert.equal(Number(await game.getAttribute('data-count')),before,'Shot advanced during pause')
+    await page.locator('dialog [data-act=close]').last().click()
+    await idle(2000)
+    assert.equal(await game.getAttribute('data-cleared'),'false','Failed restoration counted as a win')
+    assert.ok(await slider('left').isEnabled())
+  }
+  async function trial(){
+    await press('test')
+    await idle(500)
+    assert.equal(await game.getAttribute('data-cleared'),'false','A trial should never clear the round')
+  }
+  async function compare(){
+    await idle(0)
+    const label=()=>button('compare').getAttribute('aria-pressed')
+    const before=await label()
+    await press('compare')
+    assert.notEqual(await label(),before,'Comparison did not switch')
+    await press('compare')
+    assert.equal(await label(),before,'Comparison did not switch back')
+    await idle(0)
+  }
+  async function clear(n){
+    const level=levels[n-1],answer=solve(level,await settings())
+    assert.ok(answer&&check(level,answer).win,'No solution for round '+n)
+    for(const name of names){
+      const el=slider(name)
+      if(await el.isEnabled()&&await value(name)!==answer[name])await el.fill(String(answer[name]))
+      assert.equal(await value(name),answer[name],name+' at round '+n)
+    }
+    assert.ok((await verify(n)).win,'Invalid restoration settings')
+    if(n===6)await trial()
+    await press('fire')
+    await idle(2000)
+    await wait('[data-cleared="true"]')
+    await button('next').waitFor({timeout})
+    console.log('Hunt',n,'left',answer.left,'right',answer.right,'phase',answer.phase)
+  }
+  return {game,slider,value,press,idle,verify,startRound,keys,toggle,pauseMiss,trial,compare,clear}
+}
+module.exports={cannon,water,bands,hunt}
 
 if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
@@ -378,13 +484,32 @@ if(require.main===module)(async()=>{
       await fringes.press('next')
     }
     await next(4)
-    await q('base')
-    await q('spy')
-    await p.locator('[data-qa=cause]').waitFor()
-    await snap('spy')
-    await q('cause')
-    await q('restore')
-    await q('finish')
+    const spy=hunt(p)
+    for(let n=1;n<=6;n++){
+      await spy.startRound(n)
+      if(n===1){
+        await snap('spy')
+        await spy.pauseMiss()
+        await snap('hunt-miss')
+        await spy.toggle()
+        await spy.trial()
+        await snap('hunt-trial')
+        await spy.keys(n,'left',spy.compare)
+        await spy.keys(n,'right')
+        await spy.keys(n,'phase')
+        await spy.press('hint')
+        await snap('hunt-hint')
+      }else if(n===3){
+        await spy.keys(n,'right')
+        await spy.keys(n,'phase')
+      }else if(n===4){
+        await spy.keys(n,'phase')
+        await snap('hunt-phase')
+      }
+      await spy.clear(n)
+      if(n===6)await snap('hunt-final')
+      await spy.press('next')
+    }
     await next(5)
     for(let i=0;i<3;i++){
       await q('test'+i)

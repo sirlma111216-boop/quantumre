@@ -4,14 +4,14 @@
 'use strict'
 const N=800
 const setup=(mode=0)=>({gates:mode===2?1:3,visibility:mode===1?0:1,gap:1,wave:1})
-function distribution({gates,visibility,gap,wave}){
+function distribution({gates,visibility,gap,wave,phase=0}){
   const weights=new Float64Array(N), cdf=new Float64Array(N)
   let sum=0
   for(let i=0;i<N;i++){
     const x=(i+.5)*2/N-1, envelope=d=>Math.exp(-.5*((x+d)/(.31*wave))**2)
     const a=(gates&1)?envelope(.23*gap):0, b=(gates&2)?envelope(-.23*gap):0
-    const phase=2*Math.PI*x*gap/(.34*wave)
-    weights[i]=Math.max(0,a+b+2*visibility*Math.sqrt(a*b)*Math.cos(phase))
+    const angle=2*Math.PI*x*gap/(.34*wave)+phase
+    weights[i]=Math.max(0,a+b+2*visibility*Math.sqrt(a*b)*Math.cos(angle))
     sum+=weights[i]
   }
   if(sum===0)return null
@@ -68,7 +68,7 @@ function quantumBrush(c){
     if(fill){c.fillStyle=fill;c.fill()}
     if(stroke){c.strokeStyle=stroke;c.stroke()}
   }
-  function rig(w,y,depth,config,burst,time,intrusion=false,interactive=false){
+  function rig(w,y,depth,config,burst,time,markers=null,interactive=false){
     const cx=w/2,s=Math.min(w/565,depth/245,1.95),gy=y+depth*.23,ey=y+depth*.75
     const gap=config.gap*w*.119,slot=w*.048
     // A single coherent source illuminates both openings.
@@ -146,11 +146,17 @@ function quantumBrush(c){
       for(const d of [-1,1])line(x+d*slot/2,gy-gh*.49,x+d*slot/2,gy+gh*.49,color,3*s)
       if(!open){
         for(const d of [-1,1])line(x-slot*.32,gy+d*gh*.26,x+slot*.32,gy-d*gh*.26,red,2.5*s)
-      }else if(config.visibility!==1&&config.gates===3){
-        const laser=gy+gh*.35*Math.sin(time*.005)
-        line(x-slot*.5,laser,x+slot*.5,laser,red,config.visibility===0?4:2)
-        ellipse(x,gy-gh*.5,10*s,10*s,'#9d265f',red)
-        ellipse(x,gy-gh*.5,4*s,4*s,'#ffdce5')
+      }else if(config.gates===3){
+        const strength=markers?(sign<0?markers.left:markers.right)/100:1-config.visibility
+        if(strength>0){
+          const laser=gy+gh*.35*Math.sin(time*.005)
+          c.save();c.globalAlpha=.34+.66*strength
+          shine(x,laser,slot*(.42+.58*strength),'#ff217bbb')
+          line(x-slot*.5,laser,x+slot*.5,laser,red,1+strength*3)
+          ellipse(x,gy-gh*.5,10*s,10*s,'#9d265f',red)
+          ellipse(x,gy-gh*.5,4*s,4*s,'#ffdce5')
+          c.restore()
+        }
       }
     }
     c.save();c.translate(cx,ey);c.scale(s,s)
@@ -171,7 +177,6 @@ function quantumBrush(c){
       text('양자원',cx-w*.214,ey,fs,'#d9ffff','right')
       line(cx-w*.202,ey,cx-s*98,ey,'#a1eaffce')
     }
-    if(intrusion)text('침입 감지',cx+w*.214,ey,fs,'#ffd2d2','left')
     c.restore()
   }
   return {aqua,gold,red,tau,box,line,shine,text,grad,ellipse,rig}
@@ -179,11 +184,11 @@ function quantumBrush(c){
 window.quanta={distribution,sample,board,setup,emit,quantumBrush}
 
 window.startQuantum=function(root,stage,api){
-  const lab=stage===6, hunt=stage===4
+  const lab=stage===6
   const mystery=Math.floor(3*Math.random()), modes=['두 문 열림','두 문 + 경로 기록','왼쪽 문만 열림']
   const digits=n=>n.toLocaleString('ko-KR')
-  let record=null, live=board(setup(),hunt?'침입 전':'내 실험')
-  let step=0, chosen=-1, note='',usedHint=false,wrong=false
+  let record=null, live=board(setup(),'내 실험')
+  let chosen=-1, note='',usedHint=false,wrong=false
   let burst=null,time=0,frameId,closed=false,prevTime=performance.now(),theory=false,refocus=false
   if(stage===5){
     record=board(setup(mystery),'수수께끼의 기록')
@@ -198,11 +203,10 @@ window.startQuantum=function(root,stage,api){
   const range=(key,title)=>'<label><span class="qstat">'+title+'<b>'+live.config[key].toFixed(1)+'배</b></span><input type="range" aria-label="'+title+'" min="6" max="16" step="1" value="'+Math.round(live.config[key]*10)+'" data-qrange="'+key+'"></label>'
   const ready=()=>!api.paused()&&!closed&&!burst
   function present(title,body,actions,hint='',choices=false){
-    const isBot=hunt&&step>0&&step<4
     const focused=panel.querySelector('button:focus')?.dataset.qa
     if(burst)refocus=!!focused
-    const spec=lab?'자유 실험':hunt?'작전 '+(step+1)+' / 5':'최종 추리'
-    panel.innerHTML='<div class="qhead"><img alt="" src="art/'+(isBot?'bot':'hero-orbit')+'.webp"><div><small>'+spec+'</small><strong>'+title+'</strong></div></div>'+
+    const spec=lab?'자유 실험':'최종 추리'
+    panel.innerHTML='<div class="qhead"><img alt="" src="art/hero-orbit.webp"><div><small>'+spec+'</small><strong>'+title+'</strong></div></div>'+
       (body?'<p class="qwords">'+body+'</p>':'')+
       (note?'<div role="status" class="qnote">'+note+'</div>':'')+
       '<div class="qactions'+(choices?' qchoices':'')+'">'+actions+'</div>'+
@@ -226,12 +230,6 @@ window.startQuantum=function(root,stage,api){
         row(button('curve','이론 분포','',theory)+button('pin','비교판 고정','',null,!live.points.length)+button('reset','초기화'))+
         '<div class="qmini">조건을 바꾸면 새 판을 시작해. 검출 수를 맞춰 비교해 봐. 각 판은 10,000개까지 기록해.</div>'
       present('내가 만드는 무늬','',control)
-    }else if(hunt){
-      if(step===0)present('원래 무늬를 저장해','차원사냥꾼이 다가와! 먼저 두 문을 열고 경로를 기록하지 않은 무늬를 확보하자.',main('base','기준 무늬 수집'))
-      if(step===1)present('수상한 장치 발견','차원사냥꾼이 장치를 몰래 바꿨어. 같은 수만큼 다시 검출해서 위아래 무늬를 비교해 봐.',main('spy','침입 후 무늬 수집'))
-      if(step===2)present('띠가 사라졌어!','문은 둘 다 열려 있고 파장과 문 간격도 같아. 무늬가 달라진 이유는 뭘까?',button('no','보낸 양자가 너무 적어서')+button('cause','지나간 문을 기록해서'),'두 실험의 검출 수는 같아. 빨간 장치가 경로 정보를 남겼을까?',true)
-      if(step===3)present('기록 장치를 꺼 봐','이미 찍힌 점은 바뀌지 않아. 기록을 끄고 <b>새 검출판</b>으로 간섭을 회복해 보자.',main('restore','기록 끄고 다시 실험'))
-      if(step===4)present('간섭 회복 성공','경로를 구별할 수 없게 하니 새 검출판에 띠가 다시 나타났어. 침입 후의 기록과 비교해 봐.',main('finish','작전 완료'))
     }else{
       const opts=modes.map((v,i)=>button('test'+i,v,'',i===chosen)).join('')
       const guide='띠가 있다면 두 문과 간섭, 왼쪽으로 치우쳤다면 왼쪽 문, 중앙에 넓게 퍼졌다면 경로 기록을 의심해 봐.'
@@ -255,7 +253,7 @@ window.startQuantum=function(root,stage,api){
   }
   function finish(){
     closed=true
-    const msg=hunt?'경로가 완전히 구별되면 간섭이 사라져. 기록을 끈 새 실험에서 간섭을 회복했어.':[
+    const msg=[
       '두 문을 열고 경로를 기록하지 않으니 간섭무늬가 나타났어.',
       '경로를 완전히 기록하면 두 문에서 온 분포가 간섭 없이 더해져.',
       '왼쪽 문만 열면 이 모형에서는 점이 왼쪽에 더 많이 모여.'
@@ -285,13 +283,6 @@ window.startQuantum=function(root,stage,api){
       if(id==='reset'){record=null;live=board(setup(),'내 실험');theory=false}
       api.sound('click');update();return
     }
-    const next=()=>{step++;update()}
-    if(id==='finish')return finish()
-    if(id==='no')return challengeError('두 판 모두 2,000개야. 무엇이 바뀌었을까?')
-    if(id==='base')return shoot(2000,()=>{record=live;live=board(setup(1),'침입 후');next()})
-    if(id==='spy')return shoot(2000,next)
-    if(id==='cause'){api.sound('hit');return next()}
-    if(id==='restore'){record=live;live=board(setup(),'복구 후');return shoot(2000,next)}
     if(id.startsWith('test')){chosen=i;live=board(setup(i),'내 실험');return shoot(2000,update)}
     if(id==='submit'){
       if(chosen===mystery)return finish()
@@ -311,7 +302,7 @@ window.startQuantum=function(root,stage,api){
   const c=ctx
   const {aqua,gold,box,line,shine,text,grad,ellipse,rig:drawRig}=quantumBrush(c)
   let w,h,scale
-  const rig=(y,depth)=>drawRig(w,y,depth,live.config,burst,time,hunt&&step>0&&step<4&&live.config.visibility===0)
+  const rig=(y,depth)=>drawRig(w,y,depth,live.config,burst,time)
   function device(b,y,height,ref=false){
     const config=b.config,large=w>670&&height>190
     const fs=large?18:w>465?15:12
@@ -320,10 +311,9 @@ window.startQuantum=function(root,stage,api){
     const col=ref?gold:aqua
     const shown=!ref||stage!==5
     const key=(!shown||!config.gates)?'':config.gates===3?(config.visibility===1?'두 문 · 기록 꺼짐':config.visibility===0?'두 문 · 완전 기록':'두 문 · 부분 기록'):config.gates===1?'왼쪽 문':'오른쪽 문'
-    const conceal=hunt&&!ref&&step<3&&step>0
     const short=w<600
     const desc=short?' · '+config.gap.toFixed(1)+' / '+config.wave.toFixed(1):' · 간격 '+config.gap.toFixed(1)+' · 파장 '+config.wave.toFixed(1)
-    const info=conceal?'장치 미상':key+(lab&&w>=385?desc:'')
+    const info=key+(lab&&w>=385?desc:'')
     box(left-13,y-4,width+26,height+8,17,'#071733b5')
     box(left-9,y,width+18,height,14,grad(y,height,'#213f66f5','#0f2646eb','#0a1941ec'),'#e5b56d')
     line(left+9,y+1,left+width-9,y+1,'#fffbd9b3')
@@ -393,8 +383,8 @@ window.startQuantum=function(root,stage,api){
         if(age>=duration){burst=null;api.sound('hit');done()}
       }
       // Idle boards can hold 20,000 points. Animate only the emitter and gates.
-      if(wasBurst||prevLive!==live||prevStep!==step||prevTheory!==theory){
-        paint();prevLive=live;prevStep=step;prevTheory=theory
+      if(wasBurst||prevLive!==live||prevTheory!==theory){
+        paint();prevLive=live;prevTheory=theory
       }else if(w>=40&&h>=40){
         const y=Math.min(w*.03,h*.037)+boardsHeight()+6
         c.save();c.beginPath();c.rect(0,y,w,h-y);c.clip()
@@ -403,8 +393,8 @@ window.startQuantum=function(root,stage,api){
     }
     frameId=requestAnimationFrame(frame)
   }
-  let prevLive,prevStep,prevTheory
-  api.help(lab?'문을 열고 검출할 수를 선택하세요. 비교판을 고정하고 조건 하나만 바꾸세요. 분홍색 이론선은 각 판의 최댓값에 맞춘 확률 분포예요. 이 모형은 검출된 점만 비교해요.':hunt?'위쪽에 저장한 무늬와 아래쪽 새 검출판을 비교하세요. 빨간색 장치는 지나간 문을 기록해요.':'과거의 기록을 보고 같은 무늬를 재현하세요. 두 문 열림은 경로 기록이 꺼진 상태예요. 여러 번 실험할 수 있어요.')
+  let prevLive,prevTheory
+  api.help(lab?'문을 열고 검출할 수를 선택하세요. 비교판을 고정하고 조건 하나만 바꾸세요. 분홍색 이론선은 각 판의 최댓값에 맞춘 확률 분포예요. 이 모형은 검출된 점만 비교해요.':'과거의 기록을 보고 같은 무늬를 재현하세요. 두 문 열림은 경로 기록이 꺼진 상태예요. 여러 번 실험할 수 있어요.')
   update();resize()
   frameId=requestAnimationFrame(frame)
   return ()=>{closed=true;cancelAnimationFrame(frameId);watcher.disconnect();panel.remove()}

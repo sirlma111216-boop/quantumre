@@ -5,9 +5,9 @@ const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
 const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지']
 const highScore = () => Math.max(0,Number(read('ballisticScore'))||0)
-const badges = ['gun-brass','water-buoy','hero-orbit','bot','gun-target','quantum-emitter']
+const badges = ['gun-brass','water-buoy','hero-orbit','dimension-hunter','gun-target','quantum-emitter']
 const badge = i => '<img class="a-badge" src="art/'+badges[i]+'.webp" alt="">'
-const quests = ['', '두 성문 너머의 표적을 맞혀라', '물대포로 부표마다 다른 세기의 물결을 보내라', '파장과 문 간격을 조절해 목표 구역에 양자를 모아라', '경로 기록 장치의 비밀을 밝혀라', '검출 무늬로 숨은 조건을 추리하라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
+const quests = ['', '두 성문 너머의 표적을 맞혀라', '물대포로 부표마다 다른 세기의 물결을 보내라', '파장과 문 간격을 조절해 목표 구역에 양자를 모아라', '관측 강도를 조절해 간섭무늬를 복구하고 사냥꾼을 막아라', '검출 무늬로 숨은 조건을 추리하라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
 const insights = ['', '공은 한 번에 한 문을 지나가. 한쪽 문으로만 쏘면 다른 문 뒤에는 자국이 생기지 않아.',
   '물결의 마루와 골이 만나면 진동이 작아져. 문 하나를 닫았는데 오히려 부표가 더 크게 움직일 수도 있어!',
   '양자는 한 번에 한 점으로 검출돼. 같은 조건에서 많이 모으면 두 경로의 가능성이 간섭한 무늬가 드러나.',
@@ -117,23 +117,24 @@ function home() {
 function begin(n) {
   // A page opened during deployment can have the previous index and a new
   // mission menu. Fetch the whole game once before replacing the playfield.
-  if(n===3&&(!window.startBands||!window.fringes||!window.quanta)){
+  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startQuantum,window.startQuantum,window.startCannon][n]
+  if(!init||(n===3&&(!window.fringes||!window.quanta))||(n===4&&(!window.observation||!window.quanta))){
     const url=new URL(location.href)
-    if(!url.searchParams.has('reloadBands')){
-      url.searchParams.set('mission','3')
-      url.searchParams.set('reloadBands','1')
+    const key=n===3?'reloadBands':'reloadMission'+n
+    if(n<=6&&!url.searchParams.has(key)){
+      url.searchParams.set('mission',String(n))
+      url.searchParams.set(key,'1')
       location.replace(url.href)
       return
     }
     home()
-    modal('어둠의 띠를 열 수 없어요','<p>게임 파일이 모두 로드되지 않았어요. 연결 상태를 확인하고 다시 열어 주세요.</p>'+
+    modal('미션을 열 수 없어요','<p>게임 파일이 모두 로드되지 않았어요. 연결 상태를 확인하고 다시 열어 주세요.</p>'+
       btn('reload','다시 열기','reset','a-gold'))
     return
   }
   reset(n)
   bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188'][n]+'.mp3'
   syncAudio()
-  const init = n===1||n===7?window.startCannon:n===2?window.startWater:n===3?window.startBands:window.startQuantum
   cleanup=init(root,n,{
     paused:()=>panel.open||document.hidden||stage!==n,
     help:t=>helpText=t,
