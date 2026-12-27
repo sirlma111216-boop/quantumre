@@ -42,23 +42,24 @@ window.startCannon = function startCannon(root, stage, api) {
   const stop = new AbortController();
   const on = (obj, evt, cb) => obj.addEventListener(evt, cb, {signal:stop.signal});
   const sprite = name => { const im = new Image(); im.src = 'art/'+name+'.webp'; return im; };
-  const castle = sprite('castle'), cannon = sprite('ball');
+  const brass = sprite('gun-brass'), bullseye = sprite('gun-target');
+  const castle = sprite('courtyard'), tallCastle = sprite('courtyard-tall'), ruby = sprite('ruby');
   const clamp = (x,a,b) => Math.min(b,Math.max(a,x)), mix = (x,y,t) => x+(y-x)*t;
   const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TAU = Math.PI*2, GOLD='#ffda58', CYAN='#71ffed', RED='#ff805d';
 
-  // Coordinates are fractions of castle height. Resizing only changes the projection.
-  const gate = [-.0505,.0505], radius=.005, opening=.017, barrier=arcade?.042:.052, shieldPlane=.27;
+  // Both paintings use the same logical arena. Only the camera changes on rotation.
+  const gate = [-.059,.059], radius=.005, opening=.031, barrier=arcade?.042:.052, shieldPlane=.27;
   let w,h,u,cx,gy,cy,size,dpr;
   function resize() {
     w=field.clientWidth; h=field.clientHeight; dpr=Math.min(2,devicePixelRatio||1);
     canvas.width=w*dpr; canvas.height=h*dpr;
     c.setTransform(dpr,0,0,dpr,0,0);
-    u=Math.min(w*2.05,Math.max(h*1.7,Math.min(w*.82,2*h)));
-    cx=w/2; gy=h*.426; cy=h*.818; size=Math.min(u*.203,h*.318);
+    u=w<h*.89 ? Math.max(2*w,Math.min(h*1.13,w*2.25)) : Math.max(w,h*1.97);
+    cx=w/2; gy=h*(w<h*.89?.494:.522); cy=h*.818; size=Math.min(u*.203,h*.318);
     doors.forEach((d,i)=> Object.assign(d.style,{
       left:cx+u*gate[i]+'px', top:gy+'px',
-      width:Math.min(u*.087,Math.max(44,u*.039))+'px',height:u*.226+'px'
+      width:Math.min(u*.087,Math.max(44,u*.068))+'px',height:Math.min(h*.25,u*.148)+'px'
     }));
   }
   resize();
@@ -73,9 +74,9 @@ window.startCannon = function startCannon(root, stage, api) {
   const blocked = (src,dst) => (arcade || startShield!==null) &&
     Math.abs(mix(src,dst,shieldPlane)-shieldX(time+.45*shieldPlane))<barrier+radius;
   function gun() {
-    const angle=Math.atan2(aim-pos,.22);
-    const frame=clamp(Math.round(8+angle*8.7),0,16);
-    return {frame, muzzle:pos+(frame-8)*.007};
+    // Pivot around the axle. Shot and aiming guide share the same barrel tip.
+    const angle=clamp(Math.atan2(aim-pos,.205)*.31,-.185,.185);
+    return {angle, muzzle:pos+Math.sin(angle)*.465*size/u};
   }
   function path(shot,p) {
     return [cx+u*mix(shot.src,shot.dst,p),mix(cy-size*.28,gy,p)-Math.sin(p*Math.PI)*h*.032];
@@ -236,9 +237,10 @@ window.startCannon = function startCannon(root, stage, api) {
   function landscape() {
     c.fillStyle=gradient(0,h,'#318bfa','#a0ecff','#98aa9f','#42425e');
     c.fillRect(0,0,w,h);
-    const y=gy-u*.602;
-    if (castle.naturalWidth) c.drawImage(castle,cx-u,y,2*u,u);
-    c.fillStyle=gradient(0,h,'#101c4e78','#17144828','#15143400','#1e1a3c0f','#0b092f9e');
+    const tall=w<h*.89, image=tall?tallCastle:castle;
+    const width=tall?u/2:u, height=tall?Math.max(h,width*1.55):Math.max(h,u/2.7);
+    if (image.naturalWidth) c.drawImage(image,cx-width/2,gy-height*(tall?.494:.522),width,height);
+    c.fillStyle=gradient(0,h,'#101c4e56','#17144800','#15143400','#1e1a3c00','#0b092f57');
     c.fillRect(0,0,w,h);
     // Perspective marks along the cannon track
     c.save();c.translate(cx,cy+size*.35);
@@ -252,46 +254,40 @@ window.startCannon = function startCannon(root, stage, api) {
   }
   function drawDoor(i) {
     const x=cx+gate[i]*u, cleared=count(i)===3;
-    if (arcade && i!==bonusGate) {
-      const r=u*opening;
-      c.save();c.translate(x,gy);
-      c.beginPath();c.roundRect(-r,-u*.113,r*2,u*.226,r);
-      paint('#091734e4');paint('#89abc2',2);
-      for (let s of [-1,1]) line(-r*.54,s*r*.54,r*1.08,-s*r*1.08,'#adc5ea',3);
-      c.restore();return;
-    }
-    const color=cleared?CYAN:GOLD, r=u*opening;
+    const inactive=arcade && i!==bonusGate;
+    const pulse=motion&&!inactive&&!cleared?Math.sin(4.6*time)*.033:0;
+    const r=Math.max(15,u*.028)*(1+pulse);
     c.save();c.translate(x,gy);
-    c.shadowBlur=9;c.shadowColor=color;
-    c.beginPath();c.roundRect(-r,-u*.113,r*2,u*.226,r);paint(cleared?'#0c696de6':'#4a1c24cc');paint(color,2);
+    c.shadowBlur=inactive?0:14;c.shadowColor=cleared?CYAN:GOLD;
+    if (bullseye.naturalWidth) c.drawImage(bullseye,-r,-r,r*2,r*2);
+    else dot(0,0,r,GOLD);
     c.shadowBlur=0;
-    const pulse=motion?Math.sin(4.6*time)*.08:0;
-    dot(0,0,r*(1.56+pulse),'#121834ae');
-    dot(0,0,r*(1.56+pulse),color,2);
-    dot(0,0,r*1.15,color);
-    if (cleared) {
-      c.beginPath();c.moveTo(-r*.58,0);c.lineTo(-r*.1,r*.5);c.lineTo(r*.63,-r*.5);paint('#03344d',3);
+    if (inactive) {
+      dot(0,0,r,'#0e1736dd');dot(0,0,r,'#a6c6d9',1.5);
+      for (let s of [-1,1]) line(-r*.35,s*r*.35,r*.7,-s*r*.7,'#adc5ea',3);
+    } else if (cleared) {
+      dot(0,0,r*.765,'#003847');dot(0,0,r*.765,CYAN,2);
+      c.beginPath();c.moveTo(-r*.4,0);c.lineTo(-r*.1,r*.29);c.lineTo(r*.43,-r*.33);paint(CYAN,3);
     } else {
-      dot(0,0,r*.77,'#96323e');dot(0,0,r*.4,'#fff9cb');
-      const y=-u*.073+(motion?Math.sin(4.6*time)*2:0);
-      c.beginPath();c.moveTo(-r*.53,y);c.lineTo(0,y+r*.51);c.lineTo(r*.53,y);paint(color,3);
+      const y=-r*1.74+(motion?Math.sin(4.6*time)*2:0);
+      c.beginPath();c.moveTo(-r*.37,y);c.lineTo(0,y+r*.31);c.lineTo(r*.37,y);
+      paint('#5a2b0e',5);paint(GOLD,3);
     }
-    hits[i].forEach((v,n)=>dot((v-gate[i])*u,u*(.042+.024*n),u*radius,CYAN));
+    hits[i].forEach((v,n)=>dot((v-gate[i])*u+(n-1)*r*.36,r*1.27,r*.12,CYAN));
     c.restore();
   }
   function drawShield() {
-    const by=path({src:0,dst:0},shieldPlane)[1], height=Math.max(14,h*.055), half=u*barrier;
+    const by=path({src:0,dst:0},shieldPlane)[1], half=u*barrier, height=Math.min(h*.078,half*.66);
     c.save();c.translate(cx+u*shieldX(time),by);
     c.shadowBlur=10;c.shadowColor='#ff5252';
-    c.beginPath();c.roundRect(-half,-height/2,half*2,height,4);
-    paint(gradient(-height/2,height/2,'#ee493c','#a62a45','#611742'));paint('#ffc2ad',1.5);
+    if(ruby.naturalWidth) c.drawImage(ruby,-half,-height/2,half*2,height);
+    else {c.fillStyle='#bf3342';c.fillRect(-half,-height/2,half*2,height)}
     c.shadowBlur=0;
-    for(let i=-3;i<=3;i++) line(half*i/4-3,height*.29,6,-height*.58,'#ffad81',3);
     if (arcade) {
       c.scale(shieldX(time+.08)>shieldX(time)?1:-1,1);
       c.beginPath();c.moveTo(half+5,-6);c.lineTo(half+12,0);c.lineTo(half+5,6);
       paint('#71223c',6);paint('#ffefb4',3);
-    } else if (target()>=0 && blocked(gun().muzzle,aim)) {
+    } else if (target()>=0 && count(target())<3 && blocked(gun().muzzle,aim)) {
       const dx=(target()===0?-1:1);
       c.scale(dx,1);
       for (let n=0;n<2;n++) {
@@ -302,6 +298,7 @@ window.startCannon = function startCannon(root, stage, api) {
     c.restore();
   }
   function drawAim(src) {
+    if(!arcade && target()>=0 && count(target())===3)return;
     const s={src,dst:aim}, blockedNow=blocked(src,aim), limit=blockedNow?shieldPlane:1;
     const color=blockedNow || (arcade && target()>=0 && target()!==bonusGate)?RED:(target()>=0?CYAN:'#fff');
     const [x,y]=path(s,limit);
@@ -311,7 +308,7 @@ window.startCannon = function startCannon(root, stage, api) {
     paint('#130f3770',5);
     c.setLineDash([6,9]); c.lineDashOffset=motion?-time*24:0;
     paint(color,2.5); c.setLineDash([]);
-    const r=Math.max(9,.023*u);
+    const r=Math.max(13,.032*u);
     c.shadowBlur=6;c.shadowColor='#05102e';
     dot(x,y,r,color,2);
     for(let i=0;i<4;i++) {
@@ -320,12 +317,15 @@ window.startCannon = function startCannon(root, stage, api) {
     }
     c.restore();
   }
-  function drawCannon(frame,muzzle) {
+  function drawCannon(angle,muzzle) {
     const x=cx+u*pos, age=time-lastShot;
     const kick=motion && age<.154?Math.sin(age*Math.PI/.154)*size*.062:0;
     c.beginPath();c.ellipse(x,cy+size*.35,size*.36,size*.07,0,0,TAU);paint('#0c153798');
-    if (cannon.naturalWidth) {
-      c.drawImage(cannon,frame%5*350,Math.floor(frame/5)*260,350,260,x-size/2,cy-size*.37+kick,size,size*260/350);
+    if (brass.naturalWidth) {
+      c.save();
+      c.translate(x,cy+size*.15+kick);c.rotate(angle);
+      c.drawImage(brass,-size*.37,-size*.515,size*.74,size*.74);
+      c.restore();
     }
     if (motion && age<.11) {
       const fx=cx+u*muzzle,fy=cy-size*.28,r=size*.18*(1-age/.11);
@@ -357,12 +357,12 @@ window.startCannon = function startCannon(root, stage, api) {
     }
   }
   function paintFrame() {
-    const {frame,muzzle}=gun();
+    const {angle,muzzle}=gun();
     c.lineCap='round'; c.lineJoin='round';
     landscape();drawDoor(0);drawDoor(1);
     if(arcade || startShield!==null) drawShield();
     if(finish===null) drawAim(muzzle);
-    drawCannon(frame,muzzle);drawEffects();
+    drawCannon(angle,muzzle);drawEffects();
   }
   function loop(now) {
     const dt=clamp((now-last)/1000,0,.08);last=now;
@@ -373,7 +373,7 @@ window.startCannon = function startCannon(root, stage, api) {
         return;
       }
       if (!arcade && finish!==null && time-finish>.82) {
-        api.done(1+Number(!usedHelp)+Number(!missed),'왼쪽 3개, 오른쪽 3개 통과! 공 하나는 한 문만 지나가요. 두 문 뒤에 쌓인 공의 수는 어느 쪽에 쏘았는지에 따라 달라져요.');
+        api.done(1+Number(!usedHelp)+Number(!missed),'왼쪽 3개 · 오른쪽 3개 통과 · 실패 '+missed+'회');
         return;
       }
     } else release();

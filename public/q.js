@@ -55,6 +55,8 @@ window.startQuantum=function(root,stage,api){
   root.innerHTML='<div class="qs"><div class="qscene"><canvas role="img" aria-label="두 문과 검출판"></canvas></div><section class="qcontrol" aria-label="실험 조작"></section></div>'
   const canvas=root.querySelector('.qs canvas'),panel=root.querySelector('.qcontrol')
   const ctx=canvas.getContext('2d')
+  const emitter=new Image()
+  emitter.src='art/quantum-emitter.webp'
   const button=(action,label,cls='',pressed=null,off=false)=>'<button type="button" class="'+cls+'" data-qa="'+action+'"'+(pressed===null?'':' aria-pressed="'+pressed+'"')+(off?' disabled':'')+'>'+label+'</button>'
   const main=(a,s)=>button(a,s,'qprimary')
   const row=s=>'<div class="qrow">'+s+'</div>'
@@ -66,7 +68,7 @@ window.startQuantum=function(root,stage,api){
     const focused=panel.querySelector('button:focus')?.dataset.qa
     if(burst)refocus=!!focused
     const spec=lab?'자유 실험':band?'실험 '+(step+1)+' / 5':hunt?'작전 '+(step+1)+' / 5':'최종 추리'
-    panel.innerHTML='<div class="qhead"><img alt="" src="art/'+(isBot?'bot':'guide')+'.webp"><div><small>'+spec+'</small><strong>'+title+'</strong></div></div>'+
+    panel.innerHTML='<div class="qhead"><img alt="" src="art/'+(isBot?'bot':'hero-orbit')+'.webp"><div><small>'+spec+'</small><strong>'+title+'</strong></div></div>'+
       (body?'<p class="qwords">'+body+'</p>':'')+
       (note?'<div role="status" class="qnote">'+note+'</div>':'')+
       '<div class="qactions'+(choices?' qchoices':'')+'">'+actions+'</div>'+
@@ -217,7 +219,7 @@ window.startQuantum=function(root,stage,api){
   function device(b,y,height,ref=false){
     const config=b.config,large=w>670&&height>190
     const fs=large?18:w>465?15:12
-    const left=w*.055+7,width=w-left*2
+    const left=w*(w>650?.10:.055)+7,width=w-left*2
     const top=y+fs*1.8+7,dh=height-(top-y)-9
     const col=ref?gold:aqua
     const shown=!ref||stage!==5
@@ -226,8 +228,9 @@ window.startQuantum=function(root,stage,api){
     const short=w<600
     const desc=short?' · '+config.gap.toFixed(1)+' / '+config.wave.toFixed(1):' · 간격 '+config.gap.toFixed(1)+' · 파장 '+config.wave.toFixed(1)
     const info=conceal?'장치 미상':key+(lab&&w>=385?desc:'')
-    box(left-9,y,width+18,height,14,grad(y,height,'#213f66','#0f2646','#0a1941'),'#6f9cc7')
-    line(left+9,y+1,left+width-9,y+1,col+'8c')
+    box(left-13,y-4,width+26,height+8,17,'#071733b5')
+    box(left-9,y,width+18,height,14,grad(y,height,'#213f66f5','#0f2646eb','#0a1941ec'),'#e5b56d')
+    line(left+9,y+1,left+width-9,y+1,'#fffbd9b3')
     const ly=y+fs*1.05
     text(b.title,left+5,ly,fs,'#f6fbff','left')
     text(info,w*.5,ly,fs*.88,'#a9cbe9')
@@ -271,17 +274,11 @@ window.startQuantum=function(root,stage,api){
     }
   }
   function rig(y,depth){
-    const cx=w/2,s=Math.min(w/620,depth/245,1.65),gy=y+depth*.24,ey=y+depth*.8
+    const cx=w/2,s=Math.min(w/565,depth/245,1.95),gy=y+depth*.23,ey=y+depth*.75
     const config=live.config
     const gap=config.gap*w*.119,slot=w*.048
-    // Perspective floor and a single coherent source illuminating both openings.
-    c.fillStyle=grad(y,depth,'#295aaf00','#20549769','#080c26d6');c.fillRect(0,y,w,depth)
-    for(let i=-12;i<=12;i++)line(cx+i*w*.04,y,cx+i*w*.115,h,'#77d6ff28')
-    for(let i=1;i<=8;i++){
-      const dy=y+depth*(i/8)**1.6
-      line(0,dy,w,dy,'#77d6ff28')
-    }
-    shine(cx,ey,130*s,'#37ceff45')
+    // A single coherent source illuminates both openings.
+    shine(cx,ey,128*s,'#37ceff66')
     if(burst){
       const t=burst.age/1000
       c.fillStyle=grad(gy,ey-gy,'#5fd5ff15','#5fd5ff36','#a6fbff86')
@@ -295,17 +292,31 @@ window.startQuantum=function(root,stage,api){
         c.strokeStyle=single?'#ffffff':'#8cfeffc0';c.lineWidth=single?4:2;c.stroke();c.lineWidth=1
       }
     }
-    const gh=44*s
+    const gh=40*s
     function steel(x,b){
       const top=gy-gh*.5
-      box(x,top,b,gh,4*s,grad(top,gh,'#a0d0ea','#4265a1','#1f3874','#0e1b44','#4562a0'),'#84c5ec')
-      box(x+3*s,top+7*s,b-6*s,gh*.64,4*s,'#0a1945','#4c80ac')
-      for(let i=8*s;i<b-8*s;i+=9*s)line(x+i,top+14*s,x+i+4*s,top+25*s,'#224271',3*s)
-      line(x+5*s,top+4*s,x+b-5*s,top+4*s,'#c3faff',2*s)
+      box(x,top+4*s,b,gh,5*s,'#0c1b40a6')
+      box(x,top,b,gh,5*s,grad(top,gh,'#fff5b1','#be6c21','#523115','#eb9b31','#fff0a7','#92521c'),'#f9d99a')
+      box(x+3*s,top+5*s,b-6*s,gh-10*s,3*s,grad(top,gh,'#031633','#254bb0','#0c1a43','#295199'),'#673f11')
+      for(const d of [-1,1]){
+        const edge=x+b/2+d*(b/2-6*s)
+        line(edge,gy-12*s,edge,gy+12*s,'#9afffd',2*s)
+        if(b>65*s){
+          line(x+b/2,gy,edge-d*8*s,gy,'#f0bf69',s)
+          line(edge-d*11*s,gy-5*s,edge-d*11*s,gy+5*s,'#fee09d',2*s)
+        }
+      }
+      // Reuse the pedestal's gold star inlay on the movable ends of the barrier.
+      if(emitter.naturalWidth&&b>52*s){
+        c.save()
+        c.beginPath();c.arc(x+b/2,gy,gh*.55,0,tau);c.clip()
+        c.drawImage(emitter,668,565,299,299,x+b/2-gh*.55,gy-gh*.55,gh*1.1,gh*1.1)
+        c.restore()
+      }
     }
-    steel(w*.084,cx-gap-slot/2-w*.084)
+    steel(w*.135,cx-gap-slot/2-w*.135)
     steel(cx-gap+slot/2,gap*2-slot)
-    steel(cx+gap+slot/2,w*.416-gap-slot/2)
+    steel(cx+gap+slot/2,w*.365-gap-slot/2)
     for(const sign of [-1,1]){
       const x=cx+sign*gap,open=config.gates&(sign<0?1:2)
       const color=open?aqua:red
@@ -322,27 +333,29 @@ window.startQuantum=function(root,stage,api){
       }
     }
     c.save();c.translate(cx,ey);c.scale(s,s)
-    ellipse(0,28,94,18,'#050921b0')
-    box(-75,-3,150,28,10,grad(-3,28,'#325282','#0b122f','#4e7fae'),'#8399c8')
-    ellipse(0,1,75,23,'#14274a','#75eaff')
-    ellipse(0,-4,59,17,'#1c4473','#336891')
-    ellipse(0,-5,47,14,'#081a40',aqua)
-    box(-24,-35,48,33,9,grad(-35,33,'#8adaff','#347ab1','#0b2756'),'#acfbff')
-    ellipse(0,-34,24,9,'#153670',aqua)
-    ellipse(0,-34,18,6,aqua)
-    shine(0,-36,burst?57:32,'#67feffbe')
-    ellipse(0,-34,10,4,'#efffff')
-    for(const x of [-53,53])ellipse(x,-6,5,4,gold)
+    ellipse(0,36,93,17,'#050921a8')
+    if(emitter.naturalWidth)c.drawImage(emitter,-96,-62,192,113)
+    shine(0,-31,burst?61:29+7*Math.sin(time*.003),'#baffff8e')
+    for(let i=0;i<14;i++){
+      const t=(i*.618+time*(burst?.0014:.00039))%1
+      const x=Math.sin(i*75+t*2)*(24+13*t)
+      const r=(burst?2.2:1.2)*Math.sin(Math.PI*t)
+      ellipse(x,-18-t*58,r,r,'#ceffffde')
+    }
     c.restore()
     const fs=Math.min(18,Math.max(11,15*s))
-    text('양자원',cx-w*.177,ey,fs,'#b6efff','right')
-    line(cx-w*.164,ey,cx-s*78,ey,'#76c9ff97')
-    if(hunt&&step>0&&step<4&&config.visibility===0)text('침입 감지',cx+w*.17,ey,fs,red,'left')
+    c.save()
+    c.shadowColor='#021238';c.shadowBlur=6
+    text('양자원',cx-w*.214,ey,fs,'#d9ffff','right')
+    line(cx-w*.202,ey,cx-s*98,ey,'#a1eaffce')
+    if(hunt&&step>0&&step<4&&config.visibility===0)text('침입 감지',cx+w*.214,ey,fs,'#ffd2d2','left')
+    c.restore()
   }
+  function boardsHeight(){return h*(record?(h>480?.545:.615):(h>480?.405:.475))}
   function paint(){
     if(w<40||h<40)return
     c.clearRect(0,0,w,h)
-    const margin=Math.min(w*.03,h*.037), boardsH=h*(record?.615:.475)
+    const margin=Math.min(w*.03,h*.037), boardsH=boardsHeight()
     const bh=record?(boardsH-margin*.5)/2:boardsH
     if(record)device(record,margin,bh,true)
     device(live,margin+(record?bh+margin*.5:0),bh)
@@ -374,7 +387,7 @@ window.startQuantum=function(root,stage,api){
       if(wasBurst||prevLive!==live||prevStep!==step||prevTheory!==theory){
         paint();prevLive=live;prevStep=step;prevTheory=theory
       }else if(w>=40&&h>=40){
-        const y=Math.min(w*.03,h*.037)+h*(record?.615:.475)+6
+        const y=Math.min(w*.03,h*.037)+boardsHeight()+6
         c.save();c.beginPath();c.rect(0,y,w,h-y);c.clip()
         c.clearRect(0,y,w,h-y);rig(y,h-y);c.restore()
       }

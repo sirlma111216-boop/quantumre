@@ -5,6 +5,8 @@ const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
 const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지']
 const highScore = () => Math.max(0,Number(read('arcade'))||0)
+const badges = ['gun-brass','water-buoy','hero-orbit','bot','gun-target','quantum-emitter']
+const badge = i => '<img class="a-badge" src="art/'+badges[i]+'.webp" alt="">'
 const quests = ['', '두 성문 너머의 표적을 맞혀라', '물결이 서로 지워지는 곳을 찾아라', '점 하나에서 시작해 띠를 발견하라', '경로 기록 장치의 비밀을 밝혀라', '검출 무늬로 숨은 조건을 추리하라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
 const insights = ['', '공은 한 번에 한 문을 지나가. 한쪽 문으로만 쏘면 다른 문 뒤에는 자국이 생기지 않아.',
   '물결의 마루와 골이 만나면 진동이 작아져. 문 하나를 닫았는데 오히려 부표가 더 크게 움직일 수도 있어!',
@@ -126,6 +128,7 @@ function begin(n) {
       finished=true
       if(n===7){
         const prev=highScore()
+        panel.style.removeProperty('--scene')
         save('arcade',Math.max(prev,score))
         modal(score>prev?'최고 기록 갱신!':'도전 완료!', '<strong class="a-points">'+score.toLocaleString()+'점</strong><p class="a-summary"></p><p>개인 최고 '+Math.max(prev,score).toLocaleString()+'점</p><div class="a-actions">'+btn('retry','다시 도전','reset','a-gold')+btn('home','처음 화면','home')+'</div>',true,'a-complete')
         panel.querySelector('.a-summary').textContent=summary
@@ -139,13 +142,14 @@ function begin(n) {
         '<div class="a-note">'+insights[n]+'</div>'+
         '<div class="a-actions">'+btn(end?'log':'s'+(n+1),end?'탐험 기록':'다음 미션','next','a-gold')+btn('retry','다시 도전','reset')+round('home','처음 화면')+'</div>',true,'a-complete')
       panel.querySelector('.a-summary').textContent=summary||titles[n]
+      panel.style.setProperty('--scene', 'url(art/'+['','courtyard','water-lagoon','quantum-station','quantum-station','title'][n]+(end?'.png)':'.webp)'))
       sound('win')
     }
   })
 }
 function map() {
   modal('미션 선택','<div class="a-list">'+titles.slice(1,7).map((name,i)=>
-    '<button data-act="s'+(i+1)+'"><b>'+(i===5?icon('lab'):'0'+(i+1))+'</b><span>'+name+'<small>'+quests[i+1]+'</small></span>'+
+    '<button data-act="s'+(i+1)+'">'+badge(i)+'<span>'+(i===5?'':'0'+(i+1)+'　')+name+'<small>'+quests[i+1]+'</small></span>'+
     (i<5?stars(best(i+1)):'')+icon('next')+'</button>').join('')+'</div>'+ (stage?btn('home','처음 화면','home'):''))
 }
 function log() {
@@ -160,7 +164,7 @@ function pause() {
 function start() {
   const next = titles.slice(1,6).findIndex((_,i)=>!best(i+1))+1
   if(next>1){begin(next);return}
-  modal('퀀텀의 구조 요청','<div class="a-intro"><img src="art/guide.webp" alt="퀀텀"><p>성 뒤에 있던 빛의 띠가 사라졌어!<br>차원사냥꾼이 무슨 짓을 한 걸까?</p></div><div class="a-note">먼저 대포로 두 성문 뒤의 표적을 맞혀 보자. 한 번에 공 하나가 어느 문을 지나는지 잘 봐!</div>'+btn('s1','성문으로 출발','play','a-gold'))
+  modal('퀀텀의 구조 요청','<div class="a-intro"><img src="art/hero-orbit.webp" alt="퀀텀"><p>성 뒤에 있던 빛의 띠가 사라졌어!<br>차원사냥꾼이 무슨 짓을 한 걸까?</p></div><div class="a-note">먼저 대포로 두 성문 뒤의 표적을 맞혀 보자. 한 번에 공 하나가 어느 문을 지나는지 잘 봐!</div>'+btn('s1','성문으로 출발','play','a-gold'))
   if(!muted){voice.src='audio/0-1.mp3';play(voice)}
 }
 const actions = {

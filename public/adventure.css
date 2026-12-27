@@ -78,6 +78,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #fff282;outline-offse
 .a-intro{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:10px}
 .a-intro img{width:22%;max-height:116px;object-fit:contain}
 .a-intro p{text-align:left}
+.a-intro img{width:32%;filter:drop-shadow(0 4px 14px #51daff4d)}
+.a-badge{height:clamp(36px,7vh,54px);width:clamp(36px,11vw,62px);object-fit:contain;filter:drop-shadow(0 4px 5px #050d39)}
+.a-list button:has(.a-badge){padding-block:8px;background:linear-gradient(110deg,#254b93aa,#0c1846)}
+#panel.a-complete{background:linear-gradient(#08143999,#101e50ed 46%,#0a143b 90%),var(--scene,url(art/courtyard.webp)) center/cover;text-shadow:0 2px 5px #06112d}
+.a-complete .a-btn{text-shadow:none}
 @media(max-aspect-ratio: 3/2) and (orientation:landscape){
 .at-home #playfield{background-position:44% center}
 .a-hero{left:2%;width:44%}

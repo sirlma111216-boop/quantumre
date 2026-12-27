@@ -29,6 +29,8 @@ window.startWater = function startWater(root,stage,api) {
   root.appendChild(tank)
   const $ = s => tank.querySelector(s)
   const sea = $('.wt-sea'), canvas = $('canvas'), ctx = canvas.getContext('2d')
+  const beacon=new Image()
+  beacon.src='art/water-buoy.webp'
   const field = document.createElement('canvas'), fctx = field.getContext('2d')
   const gates = [$('.wt-left'),$('.wt-right')], active=[true,false]
   const track = $('.wt-track'), scan = $('.wt-scan'), hint = $('.wt-hint')
@@ -40,7 +42,7 @@ window.startWater = function startWater(root,stage,api) {
   ]
   let round=0, hinted=false, usedHint=false, clear=false, finished=false, attempts=0, low=0
   let x=0, intensity=0, phase=0, time=0, pulse=-10, previous=0, raf, dirty=true
-  let W,H,cx,gy,by,unit,pixels,cs,sn,disposed=false
+  let W,H,cx,gy,by,unit,buoyScale,pixels,cs,sn,alpha,disposed=false
   api.help('수문 버튼이나 A·D로 문을 여닫으세요. 두 번째 임무에서는 부표를 끌거나 ← → 키로 움직이세요. 목표 세기에 맞으면 신호 확인 또는 스페이스바를 누르세요. 세기는 시간 평균값으로, 두 물결이 가장 강하게 겹칠 때가 100%예요. 물결이 멀어져도 진폭이 일정하다고 가정했어요. 힌트 없이 세 신호를 한 번씩에 맞히면 별 세 개를 얻어요.')
 
   function message(text) {
@@ -154,14 +156,17 @@ window.startWater = function startWater(root,stage,api) {
       el.style.left=cx+(i?1:-1)*gateX*unit+'px'
       el.style.top=gy+7+'px'
     })
+    buoyScale=Math.min(1.32,Math.max(.5,unit/4.2),by/136)
     track.style.width=span*unit*2+32+'px'
-    track.style.top=by-Math.min(22,unit*5)+'px'
+    track.style.top=by-41*buoyScale+'px'
+    track.style.height=141*buoyScale+'px'
     $('.wt-source').hidden=H-gy<90
     const scale=Math.min(1,Math.sqrt(180000/(W*H)))
     field.width=Math.ceil(W*scale);field.height=Math.ceil(H*scale)
     pixels=fctx.createImageData(field.width,field.height)
     cs=new Float32Array(field.width*field.height)
     sn=new Float32Array(cs.length)
+    alpha=new Float32Array(cs.length)
     dirty=true
   }
   function bake(){
@@ -170,6 +175,9 @@ window.startWater = function startWater(root,stage,api) {
       const dy=(gy-(j+.5)*H/h)/unit
       for(let i=0;i<w;i++,p++){
         const dx=((i+.5)*W/w-cx)/unit
+        const edge=Math.min(i,w-i)/w
+        // The lighthouse cliffs are outside the tank. Feather wave fronts at the shore.
+        alpha[p]=Math.min(1,Math.max(0,(edge-.12)/.14),Math.min(1,j/h*10)+.18)
         if(dy<0){
           cs[p]=Math.cos(k*dy);sn[p]=Math.sin(k*dy)
         }else{
@@ -183,25 +191,19 @@ window.startWater = function startWater(root,stage,api) {
   }
   const colors=Array.from({length:257},(_,j)=>{
     const v=(j-128)/128
-    const bright=Math.max(0,v), glow=Math.pow(bright,4)
-    return [6+12*bright+139*glow,54+47*v+68*bright+63*glow,95+62*v+66*bright+32*glow]
+    return v<0 ? [1,8,49,225*(-v)**.8] :
+      [30+190*v**3,209+46*v,255,255*v**1.32]
   })
   function surface(){
     if(dirty)bake()
     const a=Math.cos(phase)*64,b=Math.sin(phase)*64,data=pixels.data
     for(let i=0,j=0;i<cs.length;i++,j+=4){
       const rgb=colors[Math.round(128+cs[i]*a+sn[i]*b)]
-      data[j]=rgb[0];data[j+1]=rgb[1];data[j+2]=rgb[2];data[j+3]=255
+      data[j]=rgb[0];data[j+1]=rgb[1];data[j+2]=rgb[2];data[j+3]=rgb[3]*alpha[i]
     }
     fctx.putImageData(pixels,0,0)
+    ctx.clearRect(0,0,W,H)
     ctx.drawImage(field,0,0,W,H)
-    const fade=ctx.createRadialGradient(cx,by,unit*10,cx,by,Math.max(W*.55,H*.77))
-    fade.addColorStop(0,'#04133800');fade.addColorStop(1,'#04112ace')
-    ctx.fillStyle=fade;ctx.fillRect(0,0,W,H)
-    ctx.fillStyle='#a0ebff13'
-    const step=Math.max(26,unit*9)
-    for(let i=cx%step;i<W;i+=step)ctx.fillRect(i,0,1,H)
-    for(let i=by%step;i<H;i+=step)ctx.fillRect(0,i,W,1)
     for(let i=0;i<80;i++){
       ctx.fillStyle='rgba(189,250,255,'+(.18+.15*Math.cos(i*19+time*3))+')'
       ctx.fillRect((i*113.19)%W,(i*49.4+Math.sin(i+time)*2+H)%H,i%3+1,1.5)
@@ -215,13 +217,21 @@ window.startWater = function startWater(root,stage,api) {
   function apparatus(){
     const g=gateX*unit,half=Math.max(8,unit*3.7)
     const wall=ctx.createLinearGradient(0,gy-8,0,gy+8)
-    ;['#96d3ee','#345b87','#12294c','#07142a','#4779a2'].forEach((c,i)=>wall.addColorStop(i/4,c))
-    ctx.fillStyle=wall;ctx.fillRect(0,gy-8,W,16)
-    for(let i=0;i<W;i+=30)circle(i,gy-1,1.5,'#8daecf')
+    ;['#fff1ac','#cf822d','#754315','#11344b','#092039','#bb782b','#ffdd7c','#66370e','#031936'].forEach((c,i)=>wall.addColorStop(i/8,c))
+    ctx.fillStyle=wall
+    // Leave clear gaps showing the continuous surface through opened gates.
+    const bank=W*.072
+    ctx.fillRect(bank,gy-8,cx-g-half-bank,16)
+    ctx.fillRect(cx-g+half,gy-8,2*(g-half),16)
+    ctx.fillRect(cx+g+half,gy-8,cx-g-half-bank,16)
+    for(let i=bank+18;i<W-bank;i+=36)if(Math.abs(Math.abs(i-cx)-g)>half+3)circle(i,gy-1,1.7,'#ffe49b')
+    for(const anchor of [bank,W-bank]){
+      circle(anchor,gy,11,'#0b3246','#f4ae44',3)
+      circle(anchor,gy,5,'#aaf9ff','#168ab0',2)
+    }
     gates.forEach((el,i)=>{
       const mid=cx+(i?g:-g)
-      if(active[i])ctx.drawImage(field,(mid-half)/W*field.width,(gy-8)/H*field.height,2*half/W*field.width,16/H*field.height,mid-half,gy-8,2*half,16)
-      else{
+      if(!active[i]){
         ctx.fillStyle='#132441';ctx.fillRect(mid-half,gy-8,2*half,16)
         ctx.save();ctx.beginPath();ctx.rect(mid-half,gy-8,2*half,16);ctx.clip()
         for(let x=mid-half-10;x<mid+half+8;x+=9){
@@ -241,7 +251,8 @@ window.startWater = function startWater(root,stage,api) {
       for(const d of [-1,1]){
         ctx.strokeStyle='#ccf9ffa8';ctx.lineWidth=1.5
         ctx.beginPath();ctx.moveTo(cx+d*g,gy-9);ctx.lineTo(bx,by);ctx.stroke()
-        if(round===1)circle(cx+d*span/5*unit,by,14,'#ffdc4444','#ffe985',2)
+        // The second quiet zone stays visible beside the buoy even on small screens.
+        if(round===1)circle(cx+d*span*.64*unit,by,14,'#ffdc4444','#ffe985',2)
       }
       ctx.restore()
     }
@@ -255,25 +266,25 @@ window.startWater = function startWater(root,stage,api) {
       }
     }
     const height=((active[0]?Math.cos(distance(x,-1)*k-phase):0)+(active[1]?Math.cos(distance(x,1)*k-phase):0))/2
-    const s=Math.max(.56,Math.min(1.25,unit/4.3))
+    const s=buoyScale
     ctx.save();ctx.translate(bx,by);ctx.scale(s,s)
     for(let i=0;i<2;i++){
       const p=(time*.65+i*.5)%1
       ctx.strokeStyle='rgba(205,255,255,'+(.7*(1-p))+')';ctx.lineWidth=2
-      ctx.beginPath();ctx.ellipse(0,6,20+p*22,6+p*11,0,0,TAU);ctx.stroke()
+      ctx.beginPath();ctx.ellipse(0,8,38+p*34,15+p*13,0,0,TAU);ctx.stroke()
     }
     ctx.translate(0,-height*11);ctx.rotate(height*.11)
-    ctx.fillStyle='#14203b';ctx.fillRect(-5,-37,10,38)
-    ctx.fillStyle='#fff6c7';ctx.fillRect(-3,-32,6,24)
-    ctx.fillStyle='#ff8e37';ctx.fillRect(-3,-23,6,8)
-    for(let j=0;j<3;j++){
-      ctx.fillStyle=['#101e43','#ff8239','#ffdb6f'][j]
-      ctx.beginPath();ctx.ellipse(0,4-j*4,22-j*1.5,9,0,0,TAU);ctx.fill()
+    if(beacon.naturalWidth){
+      ctx.drawImage(beacon,-52,-108,104,130)
+      const glow=ctx.createRadialGradient(0,-75,0,0,-75,55)
+      glow.addColorStop(0,'#fffde1')
+      glow.addColorStop(.19,'#fffdb8')
+      glow.addColorStop(.37,'#ffc533b5')
+      glow.addColorStop(1,'#ffa60000')
+      ctx.globalAlpha=Math.sqrt(intensity)*(.94+.06*Math.sin(time*5))
+      ctx.globalCompositeOperation='lighter'
+      ctx.fillStyle=glow;ctx.fillRect(-55,-130,110,110)
     }
-    ctx.fillStyle='#b44509';ctx.fillRect(-9,-12,18,8)
-    circle(0,-38,12,'#281b35','#ff9c34',3)
-    ctx.shadowColor='#ffdd50';ctx.shadowBlur=8+intensity*26
-    circle(0,-38,9,intensity<.06?'#504654':intensity<.4?'#ff9c23':'#fffed1')
     ctx.restore()
     const age=time-pulse
     if(age<1&&!reduced){
