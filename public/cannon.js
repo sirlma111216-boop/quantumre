@@ -1,6 +1,5 @@
 'use strict'
 window.startCannon=function(root,stage,api){
-  const arcade=stage===7
   const {course,target,trajectory,result}=window.ballistics
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), rad=Math.PI/180
   const fmt=v=>Math.abs(v).toFixed(1)
@@ -19,6 +18,7 @@ window.startCannon=function(root,stage,api){
     '<button class="cn-fire">발사 <kbd>Space</kbd></button></div></section>'
   const $=s=>root.querySelector(s), game=$('.cn-game'), field=$('.cn-field')
   const canvas=$('canvas'), c=canvas.getContext('2d'), fire=$('.cn-fire'), help=$('.cn-assist')
+  const challenge=stage===7?window.createChallenge(game,api):null
   const scope=window.createScope?.($('.cn-scope'))
   const input=Object.fromEntries(controls.map(([key])=>[key,$('input[name='+key+']')]))
   const sprite=name=>{const im=new Image();im.src='art/'+name+'.webp';return im}
@@ -34,14 +34,15 @@ window.startCannon=function(root,stage,api){
     '방패를 넘겨 과녁이 도착할 자리를 노리세요',
     '바람과 과녁의 이동을 함께 고려하세요'
   ]
+  if(challenge){input.yaw.value=0;input.angle.value=30;input.power.value=50}
   api.help('과녁을 누르거나 ← → 키로 좌우 방향을 정하세요. ↑ ↓ 키로 포신 각도를, A와 D로 세기를 바꿔요. 스페이스바나 발사 버튼으로 한 발씩 쏘세요.\n\n공은 중력 때문에 아래로 휘어요. 각도를 높이면 방패를 넘기 좋고 세기를 높이면 더 멀리 날아가요. 바람은 비행 시간이 길수록 큰 영향을 줘요.\n\n'+
-    (arcade?'45초 동안 명중할 때마다 난도가 올라가요. 명중 100점, 정중앙 50점 추가, 연속 명중 보너스는 최대 100점이에요. 실패하면 50점을 잃어요.':'한 단계에 한 번씩 총 6번 맞히세요. 후반에는 궤적 일부만 보여요. 궤적 도움으로 끝까지 볼 수 있어요. 완주하면 별 하나, 도움 없이 하나, 실패 5회 이하이면 하나를 더 받아요.'))
+    (challenge?'과녁이나 1·2·3 키로 현재 위치를 겨냥해요. 첫 발에 45초가 시작돼요. 시계는 +5초(최대 30초), 별은 +200점, 보라색은 다음 명중 점수가 두 배예요. 남은 시간이 0이 돼도 이미 쏜 공은 끝까지 날아가요.\n\n명중 100점, 정중앙 +50점, 콤보 한 단계마다 +10점(최대 100점). 세 과녁을 다 맞히면 따로 100점을 더 받아요. 빗나가면 50점을 잃고 콤보가 끊겨요. 두 배 효과는 다음 명중까지 남아요.':'한 단계에 한 번씩 총 6번 맞히세요. 후반에는 궤적 일부만 보여요. 궤적 도움으로 끝까지 볼 수 있어요. 완주하면 별 하나, 도움 없이 하나, 실패 5회 이하이면 하나를 더 받아요.'))
   let level,clock=0,elapsed=0,shots=0,misses=0,roundMisses=0,goals=0,bulls=0
-  let combo=0,record=0,score=0,shot=null,previous=null,guide=false,used=false
+  let shot=null,previous=null,guide=false,used=false
   let transition=0,feedback=0,ended=false,settings,preview,particles=[],impactAt=-10,fireAt=-10
   let w,h,u,cx,cy,gy,size,scale,portrait,frame,last=performance.now(),drag
   const active=()=>!ended&&!api.paused()&&!document.hidden
-  const ready=()=>active()&&!shot&&!transition&&(!arcade||elapsed<45)
+  const ready=()=>active()&&!shot&&!transition&&(!challenge||challenge.remaining()>0)
   function resize(){
     w=field.clientWidth;h=field.clientHeight;const d=Math.min(2,devicePixelRatio||1)
     canvas.width=w*d;canvas.height=h*d;c.setTransform(d,0,0,d,0,0)
@@ -49,12 +50,13 @@ window.startCannon=function(root,stage,api){
     u=portrait?Math.max(2*w,Math.min(h*1.13,w*2.25)):Math.max(w,h*1.97)
     cx=w/2;cy=h*.813;gy=h*(portrait?.494:.522)
     size=Math.min(u*.198,h*.305)
-    scale=Math.min(.01967*u,h*.053)
+    if(challenge&&w<=620&&innerHeight>490)cy=Math.min(cy,h-55-size*.38)
+    scale=challenge?Math.min(w/14.8,h*.058):Math.min(.01967*u,h*.053)
   }
   const watcher=new ResizeObserver(resize);watcher.observe(field);resize()
   function stats(){
-    const count=arcade?Math.max(0,Math.ceil(45-elapsed))+'초　'+score+'점　'+combo+' 콤보':
-      goals+' / 6 명중　·　'+shots+'발'
+    if(challenge)return
+    const count=goals+' / 6 명중　·　'+shots+'발'
     if($('.cn-count').textContent!==count)$('.cn-count').textContent=count
   }
   function say(text,tone=''){
@@ -62,11 +64,12 @@ window.startCannon=function(root,stage,api){
     msg.textContent=text;msg.dataset.tone=tone
   }
   function load(){
-    level=course(Math.min(6,goals+1),goals>=6)
+    level=challenge?challenge.load():course(goals+1)
     clock=0;roundMisses=0;previous=null;transition=0;feedback=0;guide=false
     Object.assign(game.dataset,level,{round:level.n,clock:0})
-    help.hidden=arcade||level.n<3
+    help.hidden=!!challenge||level.n<3
     help.setAttribute('aria-pressed','false')
+    if(challenge){update();return}
     $('.cn-level').innerHTML='<b>'+level.n+' / 6</b> '+level.title
     $('.cn-data').innerHTML='<span>거리 <b>'+level.range+' m</b></span><span>높이 <b>'+level.height+' m</b></span><span>바람 <b>'+
       (level.wind?(level.wind<0?'← ':'→ ')+fmt(level.wind)+' m/s²':'없음')+'</b></span>'
@@ -81,7 +84,8 @@ window.startCannon=function(root,stage,api){
     }
     preview=trajectory(level,settings)
     if(!feedback&&!shot&&!transition){
-      if(guide && preview.blocked)say('방패에 막혀요 · 각도를 높여 보세요','miss')
+      if(challenge)say(challenge.instruction(preview))
+      else if(guide && preview.blocked)say('방패에 막혀요 · 각도를 높여 보세요','miss')
       else if(guide && level.amplitude)say('과녁이 십자선에 오기 조금 전에 쏘세요')
       else say(hint[level.n-1])
     }
@@ -89,9 +93,10 @@ window.startCannon=function(root,stage,api){
   function lock(v){
     for(const el of Object.values(input))el.disabled=v
     fire.disabled=help.disabled=v
+    challenge?.lock(v)
   }
   function launch(){
-    if(!ready())return
+    if(!ready()||(challenge&&!challenge.launch()))return
     fireAt=elapsed;shots++;feedback=0
     shot={...preview,age:0,start:clock}
     lock(true);stats();say('발사!');api.sound('shot')
@@ -104,27 +109,32 @@ window.startCannon=function(root,stage,api){
     return [shift,vertical].filter(Boolean).join(' · ')+(Math.abs(res.dy)>level.radius?(res.dy>0?'　세기 ↓':'　세기 ↑'):'　방향 조절')
   }
   function land(){
-    const res=result(level,shot,shot.start)
+    const prize=challenge?.resolve(shot,elapsed)
+    const res=prize?prize.res:result(level,shot,shot.start)
     previous=shot;shot=null;impactAt=elapsed
     if(res.hit){
       goals++;if(res.bull)bulls++
-      const gained=100+Math.min(combo,10)*10+(res.bull?50:0)
-      score+=gained;record=Math.max(record,++combo)
-      transition=arcade?.46:1.28
-      say((res.bull?'정중앙 명중!':'명중!')+(arcade?'　+'+gained+'점':goals<6?'　다음 단계로 이동합니다':'　모든 과녁 성공!'),'ok')
+      if(prize){
+        level=prize.level
+        transition=prize.finished ? .68 : .36
+        say(prize.note,'ok')
+      }else{
+        transition=1.28
+        say((res.bull?'정중앙 명중!':'명중!')+(goals<6?'　다음 단계로 이동합니다':'　모든 과녁 성공!'),'ok')
+      }
       api.sound('hit')
     }else{
-      misses++;roundMisses++;combo=0;score=Math.max(0,score-50)
-      feedback=3.8;lock(false)
-      say(missText(previous,res),'miss');api.sound('miss')
-      if(!arcade&&level.n>=3&&roundMisses>=2)help.classList.add('cn-highlight')
+      misses++;roundMisses++
+      feedback=challenge?2:3.8;lock(false)
+      say((prize?.points?prize.points+'점 · ':'')+missText(previous,res),'miss');api.sound('miss')
+      if(!challenge&&level.n>=3&&roundMisses>=2)help.classList.add('cn-highlight')
     }
     if(!reduced)particles=Array.from({length:res.hit?34:12},()=>({angle:Math.random()*Math.PI*2,dist:Math.random()*65+30}))
     stats()
   }
   function complete(){
     ended=true
-    if(arcade)api.done(score,'명중 '+goals+'회 · 정중앙 '+bulls+'회 · 최고 '+record+'콤보')
+    if(challenge)challenge.done()
     else api.done(1+Number(!used)+Number(misses<=5),'6단계 돌파 · '+shots+'발 중 6발 명중 · 정중앙 '+bulls+'회')
   }
   matchInputs()
@@ -137,9 +147,30 @@ window.startCannon=function(root,stage,api){
       help.setAttribute('aria-pressed',String(guide))
       say(guide?'전체 궤적 표시 · 움직이는 과녁은 미리 겨냥하세요':hint[level.n-1])
     })
+    function pick(id){
+      if(!ready()||!challenge.available(id))return
+      level=challenge.select(id)
+      setDirection(target(level,clock))
+      api.sound('click')
+    }
+    if(challenge){
+      for(const el of game.querySelectorAll('[data-pick]'))on(el,'click',()=>pick(+el.dataset.pick))
+      on(document,'visibilitychange',()=>{
+        last=performance.now()
+        challenge.sync(last,false)
+      })
+    }
     function aim(e){
       if(!ready())return
-      const x=(e.clientX-canvas.getBoundingClientRect().left-cx)/scale
+      const rect=canvas.getBoundingClientRect()
+      const x=(e.clientX-rect.left-cx)/scale
+      if(challenge&&e.type==='pointerdown'){
+        const hit=challenge.hitTest(x,2.25-(e.clientY-rect.top-gy)/scale,clock)
+        if(hit)return pick(hit.id)
+      }
+      setDirection(x)
+    }
+    function setDirection(x){
       input.yaw.value=Math.round(Math.atan2(x,level.range)/rad*4)/4
       feedback=0;update()
     }
@@ -151,6 +182,9 @@ window.startCannon=function(root,stage,api){
     on(canvas,'lostpointercapture',()=>{drag=null})
     on(window,'keydown',e=>{
       if(!ready()||e.ctrlKey||e.altKey||e.metaKey)return
+      if(challenge&&/^Digit[123]$/.test(e.code)){
+        e.preventDefault();if(!e.repeat)pick(Number(e.code.slice(-1))-1);return
+      }
       if(e.code==='Space'){
         e.preventDefault();if(!e.repeat)launch();return
       }
@@ -199,17 +233,20 @@ window.startCannon=function(root,stage,api){
     }
   }
   function drawTarget(){
-    const x=cx+target(level,clock)*scale,y=targetY(),r=level.radius*scale
-    if(level.amplitude){
-      const left=cx+(level.center-level.amplitude)*scale,length=2*level.amplitude*scale
-      c.fillStyle='#0a1638bb';c.fillRect(left,y-4,length,8)
-      for(const dx of [0,length])disk(left+dx,y,5,'#ffe699')
+    if(challenge)challenge.draw(c,{cx,gy,scale,clock,elapsed,reduced,shot,transition})
+    else{
+      const x=cx+target(level,clock)*scale,y=targetY(),r=level.radius*scale
+      if(level.amplitude){
+        const left=cx+(level.center-level.amplitude)*scale,length=2*level.amplitude*scale
+        c.fillStyle='#0a1638bb';c.fillRect(left,y-4,length,8)
+        for(const dx of [0,length])disk(left+dx,y,5,'#ffe699')
+      }
+      c.save()
+      c.shadowBlur=12;c.shadowColor='#502016'
+      if(bullseye.naturalWidth)c.drawImage(bullseye,x-r*1.045,y-r*1.045,r*2.09,r*2.09)
+      else {disk(x,y,r,'#f04840');disk(x,y,r*.6,'white')}
+      c.restore()
     }
-    c.save()
-    c.shadowBlur=12;c.shadowColor='#502016'
-    if(bullseye.naturalWidth)c.drawImage(bullseye,x-r*1.045,y-r*1.045,r*2.09,r*2.09)
-    else {disk(x,y,r,'#f04840');disk(x,y,r*.6,'white')}
-    c.restore()
     if(level.wall){
       const [,top]=project(.5,{x:0,y:level.wall})
       const width=Math.min(w*.83,scale*15),height=Math.min(width*.2,h*.061)
@@ -281,26 +318,33 @@ window.startCannon=function(root,stage,api){
     elapsed+=dt
     if(!transition)clock+=dt
     game.dataset.clock=clock.toFixed(4)
-    if(feedback>0){feedback-=dt;if(feedback<=0){feedback=0;say(hint[level.n-1])}}
+    if(feedback>0){feedback-=dt;if(feedback<=0){feedback=0;update()}}
     if(shot){
       shot.age+=dt
       if(shot.age>=shot.duration){clock=shot.start+shot.duration;land()}
     }else if(transition){
       transition-=dt
       if(transition<=0){
-        if(!arcade&&goals===6)return complete()
+        if(!challenge&&goals===6)return complete()
+        if(challenge&&!challenge.remaining())return complete()
         help.classList.remove('cn-highlight')
-        lock(false);load()
+        lock(false)
+        if(!challenge||challenge.next())load()
+        else{
+          transition=0
+          previous=null
+          feedback=.48
+          update()
+        }
       }
     }
-    if(arcade){
-      stats()
-      if(elapsed>=45&&!shot&&!transition)return complete()
-    }
+    if(challenge&&!challenge.remaining()&&!shot&&!transition)complete()
   }
   function loop(now){
     const dt=Math.min(.25,Math.max(0,(now-last)/1000));last=now
-    if(active()){tick(dt);render()}
+    const playing=active()
+    challenge?.sync(now,playing)
+    if(playing){tick(dt);render()}
     if(!ended)frame=requestAnimationFrame(loop)
   }
   load()

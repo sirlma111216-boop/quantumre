@@ -4,7 +4,8 @@ const root = document.querySelector('#playfield')
 const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
 const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지']
-const highScore = () => Math.max(0,Number(read('ballisticScore'))||0)
+const highScore = () => Math.max(0,Number(read('arcadeScore'))||0)
+const pastScore = () => Math.max(0,Number(read('ballisticScore'))||0)
 const badges = ['gun-brass','water-buoy','hero-orbit','dimension-hunter','prism-gate','quantum-emitter']
 const badge = i => '<img class="a-badge" src="art/'+badges[i]+'.webp" alt="">'
 const quests = ['', '두 성문 너머의 표적을 맞혀라', '물대포로 부표마다 다른 세기의 물결을 보내라', '파장과 문 간격을 조절해 목표 구역에 양자를 모아라', '관측 강도를 조절해 간섭무늬를 복구하고 사냥꾼을 막아라', '여섯 무늬를 재현해 마지막 차원문을 열어라', '공·물결·양자로 실험하고 세 가지 결과를 비교해 봐']
@@ -64,7 +65,7 @@ function syncAudio() {
   }
 }
 function header() {
-  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(stage===7?'45s':stage===6?'LAB':'0'+stage)+'</b>'+titles[stage]+'</div>' :
+  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(stage===7?'★':stage===6?'LAB':'0'+stage)+'</b>'+titles[stage]+'</div>' :
     '<div class="a-brand">'+icon('atom')+'<span>QUANTUM <b>EDU</b></span></div>'
   bar.innerHTML=left+'<div class="a-spacer"></div>'+
     (!stage?'<button data-act="log" class="a-count" aria-label="탐험 기록">'+icon('star')+total()+' <small>/ 15</small></button>':'')+
@@ -119,10 +120,10 @@ function begin(n) {
   // mission menu. Fetch the whole game once before replacing the playfield.
   const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startLab,window.startCannon][n]
   const models={3:window.fringes,4:window.observation,5:window.resonance,6:window.observation&&window.resonance&&window.laboratory}
-  if(!init||(n in models&&(!models[n]||!window.quanta))){
+  if(!init||(n in models&&(!models[n]||!window.quanta))||(n===7&&(!window.arcade||!window.createChallenge))){
     const url=new URL(location.href)
     const key=n===3?'reloadBands':'reloadMission'+n
-    if(n<=6&&!url.searchParams.has(key)){
+    if(!url.searchParams.has(key)){
       url.searchParams.set('mission',String(n))
       url.searchParams.set(key,'1')
       location.replace(url.href)
@@ -145,9 +146,9 @@ function begin(n) {
       finished=true
       if(n===7){
         const prev=highScore()
-        panel.style.removeProperty('--scene')
-        save('ballisticScore',Math.max(prev,score))
-        modal(score>prev?'최고 기록 갱신!':'도전 완료!', '<strong class="a-points">'+score.toLocaleString()+'점</strong><p class="a-summary"></p><p>개인 최고 '+Math.max(prev,score).toLocaleString()+'점</p><div class="a-actions">'+btn('retry','다시 도전','reset','a-gold')+btn('home','처음 화면','home')+'</div>',true,'a-complete')
+        panel.style.setProperty('--scene','url(art/courtyard.webp)')
+        save('arcadeScore',Math.max(prev,score))
+        modal(score>prev?'최고 기록 갱신!':'도전 완료!', '<strong class="a-points">'+score.toLocaleString()+'점</strong><p class="a-summary"></p><p>개인 최고 '+Math.max(prev,score).toLocaleString()+'점</p><div class="a-actions">'+btn('retry','다시 도전','reset','a-gold')+btn('home','처음 화면','home')+'</div>',true,'a-complete arc-result')
         panel.querySelector('.a-summary').textContent=summary
         sound('win')
         return
@@ -186,7 +187,14 @@ function start() {
 }
 const actions = {
   reload:()=>location.reload(),
-  arcade:()=>modal('대포 챌린지','<p class="a-points">45초 · 최고 '+highScore().toLocaleString()+'점</p><div class="a-note">← →로 방향, ↑ ↓로 각도, A와 D로 세기를 조절하고 스페이스바로 발사하세요. 화면의 조절 막대도 사용할 수 있어요.<br><br>명중 100점, 정중앙은 50점 추가! 연속 명중 보너스는 최대 100점이에요. 실패하면 50점이 깎이고 콤보가 끊겨요. 6단계 이후에는 조건이 계속 바뀌어요.</div>'+btn('s7','도전 시작','play','a-gold')),
+  arcade:()=>modal('대포 챌린지',
+    '<div class="arc-intro-score">첫 발부터 45초 · 최고 '+highScore().toLocaleString()+'점</div>'+
+    '<div class="arc-prizes">'+
+      [['clock','시계','+5초'],['star','별','+200점'],['double','두 배','다음 명중 ×2']].map(([art,name,reward])=>
+        '<div><img alt="" src="art/arc-'+art+'.webp"><b>'+name+'</b><span>'+reward+'</span></div>').join('')+'</div>'+
+    '<div class="a-note">과녁을 누르거나 1·2·3 키로 방향을 정하세요. 포신 각도와 세기를 조절해 십자선을 맞추고 발사!<br><br>세 과녁을 모두 맞히면 100점을 더 받고 더 어려운 세트가 열려요. 시계로 최대 30초를 더 벌 수 있어요.</div>'+
+    (pastScore()?'<p class="a-tiny">이전 단일 과녁 기록 '+pastScore().toLocaleString()+'점</p>':'')+
+    btn('s7','도전 시작','play','a-gold'),false,'arc-intro'),
   home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
   help:()=>{
     modal('게임 방법','<div class="a-note a-help"></div>'+btn('close','확인',null,'a-gold'))
@@ -217,5 +225,8 @@ if(/^[1-6]$/.test(entry)){
   // A direct link may load before the browser allows audio playback.
   document.addEventListener('click',syncAudio,{once:true})
   document.addEventListener('keydown',syncAudio,{once:true})
-}else home()
+}else{
+  home()
+  if(entry==='7')actions.arcade()
+}
 })()
