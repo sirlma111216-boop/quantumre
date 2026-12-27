@@ -509,7 +509,225 @@ function matchGame(page,touch=false){
   }
   return {campaign,startRound}
 }
-module.exports={cannon,water,bands,hunt,matchGame}
+// A lab session has one working plate and up to three independent snapshots.
+// The reference curve depends on settings, never on sampled point counts.
+function freeLab(page,touch=false){
+  const {create,overlap}=require('../public/laboratory.js')
+  const timeout=30000
+  const game=page.locator('.ql')
+  const button=id=>game.locator('button[data-qa="'+id+'"]')
+  const slider=name=>game.locator('input[name="'+name+'"]')
+  const value=async name=>Number(await slider(name).inputValue({timeout}))
+  const event=touch?'tap':'click'
+  const press=id=>button(id)[event]({timeout})
+  const attr=name=>game.getAttribute('data-'+name,{timeout})
+  const expect=async props=>{
+    for(const [name,v] of Object.entries(props))assert.equal(await attr(name),String(v),'Lab '+name)
+  }
+  const idle=count=>page.locator('.ql[data-busy="false"][data-count="'+count+'"]').waitFor({timeout})
+  const controls=['wave','gap','left','right','phase']
+  const dials=async()=>Object.fromEntries(await Promise.all(controls.map(async name=>[name,await value(name)])))
+  async function fresh(){
+    await idle(0)
+    await expect({mode:'quantum',gates:3,saved:0,ref:0,overlap:'',zone:368})
+    assert.deepEqual(await dials(),{wave:100,gap:100,left:0,right:0,phase:0})
+    assert.ok(await slider('right').isHidden())
+  }
+  async function flip(name,initial){
+    const state=()=>button(name).getAttribute('aria-pressed')
+    assert.equal(await state(),String(initial),name+' initial state')
+    await press(name)
+    assert.equal(await state(),String(!initial),name+' toggle')
+  }
+  async function moveZone(){
+    const canvas=game.locator('canvas.ql-detector')
+    const box=await canvas.boundingBox()
+    assert.ok(box&&box.width>0&&box.height>0,'Detector missing')
+    await canvas[event]({position:{x:Math.round(box.width*.25),y:Math.round(box.height*.5)},timeout})
+    const zone=await attr('zone')
+    assert.ok(zone!==null&&Number(zone)>=0&&Number(zone)<368,'Detector selection did not move left')
+  }
+  async function shoot(){
+    if(touch)await press('add1')
+    else await page.keyboard.press('Space')
+    await idle(1)
+    if(touch)await press('add500')
+    else{
+      await page.keyboard.press('KeyF')
+      await page.locator('.ql[data-busy="true"]:not([data-count="1"])').waitFor({timeout})
+      await page.keyboard.press('Escape')
+      await page.locator('dialog[open]').waitFor({timeout})
+      const count=Number(await attr('count'))
+      assert.ok(count>1&&count<501,'Pause missed the burst')
+      await page.waitForTimeout(750)
+      await expect({count})
+      await page.locator('dialog [data-act=close]').last().click({timeout})
+    }
+    await idle(501)
+  }
+  async function exportCsv(){
+    const [file]=await Promise.all([page.waitForEvent('download',{timeout}),press('csv')])
+    assert.match(file.suggestedFilename(),/\.csv$/i)
+    const stream=await file.createReadStream()
+    const chunks=[]
+    for await(const chunk of stream)chunks.push(chunk)
+    const [header,...rows]=Buffer.concat(chunks).toString('utf8').trim().split(/\r?\n/)
+    assert.match(header,/검출 수/)
+    assert.equal(rows.length,800,'Expected one detector with 800 bins')
+    let total=0
+    rows.forEach((line,index)=>{
+      const cols=line.split(',')
+      assert.equal(cols[1],'quantum')
+      assert.equal(Number(cols[10]),index)
+      assert.equal(Number(cols[14]),501)
+      total+=Number(cols[13])
+    })
+    assert.equal(total,501,'CSV lost detections')
+  }
+  async function adjust(name){
+    const el=slider(name)
+    const before=await value(name)
+    if(touch||name==='right'){
+      const box=await el.boundingBox()
+      assert.ok(box&&box.width>0&&box.height>0,'Missing '+name+' slider')
+      const fraction=name==='right'?.3:.76
+      await el[event]({position:{x:Math.round(box.width*fraction),y:Math.round(box.height/2)},timeout})
+      assert.notEqual(await value(name),before,name+' slider did not move')
+    }else{
+      const [up,down]={wave:['ArrowRight','ArrowLeft'],gap:['KeyD','KeyA'],left:['KeyE','KeyQ'],phase:['KeyX','KeyZ']}[name]
+      await page.keyboard.press(up)
+      assert.equal(await value(name),before+1,name+' keyboard step')
+      await page.keyboard.press(down)
+      assert.equal(await value(name),before,name+' reverse step')
+      await el.fill(String({wave:128,gap:81,left:55,phase:90}[name]),{timeout})
+    }
+    await idle(0)
+  }
+  async function blocked(){
+    for(const n of [1,50,500,2000]){
+      const el=button('add'+n)
+      assert.ok(await el.isHidden()||await el.isDisabled(),'Firing still possible with '+n+' shots')
+    }
+    await idle(0)
+  }
+  async function exercise(snap){
+    await fresh()
+    await shoot()
+    await moveZone()
+    await expect({count:501,saved:0})
+    if(!touch)await exportCsv()
+    await snap('lab-zone')
+    await press('phaseInc')
+    await idle(0)
+    await expect({saved:0,ref:0})
+    await press('restore')
+    await idle(501)
+    assert.equal(await value('phase'),0,'Temporary reference must recover the previous plate')
+    await press('remove')
+    await flip('curve',true)
+    await flip('curve',false)
+    await press('pin')
+    await expect({saved:1,ref:1,count:501,overlap:100})
+    await press('add50')
+    await idle(551)
+    await press('pin')
+    await expect({saved:2,ref:2,count:551,overlap:100})
+    await press('clear')
+    await idle(0)
+    await press('restore')
+    await idle(551)
+    await press('slot1')
+    await expect({ref:1,count:551})
+    await press('slot1')
+    await expect({ref:0,overlap:''})
+    await press('slot1')
+    await press('restore')
+    await idle(501)
+    for(const name of ['wave','gap','phase','left'])await adjust(name)
+    await expect({saved:2,ref:1})
+    await flip('link',true)
+    await slider('right').waitFor({timeout})
+    assert.equal(await value('right'),await value('left'),'Linked detector did not follow')
+    await adjust('right')
+    const changed=await dials()
+    assert.notEqual(changed.left,changed.right)
+    await press('add2000')
+    await idle(2000)
+    await expect({overlap:overlap(create(changed),create())})
+    await flip('merge',false)
+    await snap('lab')
+    await flip('merge',true)
+    await press('pin')
+    await expect({saved:3,ref:3,overlap:100,count:2000})
+    await press('reset')
+    await idle(0)
+    await expect({mode:'quantum',gates:3,saved:3})
+    if(await attr('ref')!=='3')await press('slot3')
+    await press('restore')
+    await idle(2000)
+    assert.deepEqual(await dials(),changed,'Restored conditions changed')
+    await press('remove')
+    await expect({saved:2})
+    await press('gate0')
+    await idle(0)
+    await expect({gates:2})
+    await press('gate1')
+    await expect({gates:0})
+    await blocked()
+    await snap('lab-closed')
+    await press('gate0')
+    await press('gate1')
+    await press('ball')
+    await expect({mode:'ball',gates:3})
+    await press('add50')
+    await idle(50)
+    await press('pin')
+    await expect({saved:3,ref:3,count:50})
+    await snap('lab-ball')
+    await press('water')
+    await blocked()
+    await expect({mode:'water',saved:3,ref:3})
+    await snap('lab-water')
+    await press('remove')
+    await press('pin')
+    await expect({saved:3,ref:3,count:0,overlap:100})
+    await press('quantum')
+    await expect({mode:'quantum',saved:3})
+    await press('slot1')
+    await press('restore')
+    await idle(501)
+    await expect({mode:'quantum',gates:3})
+    await snap('lab-restored')
+    const menu=game.locator('select')
+    for(const [i,mode,count] of [[0,'quantum',2000],[1,'water',0],[2,'quantum',500],
+      [3,'quantum',2000],[4,'quantum',2000],[5,'quantum',2000],[6,'quantum',2000]]){
+      await menu.selectOption(String(i))
+      await idle(count)
+      await expect({mode,saved:3})
+      if(i===0||i===2)await expect({overlap:100})
+      else assert.ok(Number(await attr('overlap'))<100)
+      if(i===1){
+        await flip('freeze',false)
+        await flip('slow',false)
+        await flip('freeze',true)
+        await snap('lab-example')
+      }
+    }
+    await snap('lab-phase')
+    await press('add2000')
+    await page.locator('.ql[data-busy="true"]:not([data-count="2000"])').waitFor({timeout})
+    await press('stop')
+    const partial=Number(await attr('count'))
+    assert.ok(partial>2000&&partial<4000,'Early stop must keep the new detections')
+    await idle(partial)
+    await press('slot1')
+    await press('restore')
+    await idle(501)
+    await expect({overlap:100})
+  }
+  return {exercise,fresh}
+}
+module.exports={cannon,water,bands,hunt,matchGame,freeLab}
 
 if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
@@ -685,13 +903,13 @@ if(require.main===module)(async()=>{
     await act('log')
     await snap('log')
     await act('s6')
-    await q('add2000')
-    await q('pin')
-    await q('vis1')
-    await q('curve')
-    await q('add500')
-    await p.locator('[data-qa=reset]').waitFor()
-    await snap('lab')
+    const lab=freeLab(p)
+    await lab.exercise(snap)
+    await act('pause')
+    await act('home')
+    await act('map')
+    await act('s6')
+    await lab.fresh()
     await act('pause')
     await act('home')
     await p.reload()

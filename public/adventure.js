@@ -7,8 +7,8 @@ const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차�
 const highScore = () => Math.max(0,Number(read('ballisticScore'))||0)
 const badges = ['gun-brass','water-buoy','hero-orbit','dimension-hunter','prism-gate','quantum-emitter']
 const badge = i => '<img class="a-badge" src="art/'+badges[i]+'.webp" alt="">'
-const quests = ['', '두 성문 너머의 표적을 맞혀라', '물대포로 부표마다 다른 세기의 물결을 보내라', '파장과 문 간격을 조절해 목표 구역에 양자를 모아라', '관측 강도를 조절해 간섭무늬를 복구하고 사냥꾼을 막아라', '여섯 무늬를 재현해 마지막 차원문을 열어라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
-const insights = ['', '공은 한 번에 한 문을 지나가. 한쪽 문으로만 쏘면 다른 문 뒤에는 자국이 생기지 않아.',
+const quests = ['', '두 성문 너머의 표적을 맞혀라', '물대포로 부표마다 다른 세기의 물결을 보내라', '파장과 문 간격을 조절해 목표 구역에 양자를 모아라', '관측 강도를 조절해 간섭무늬를 복구하고 사냥꾼을 막아라', '여섯 무늬를 재현해 마지막 차원문을 열어라', '공·물결·양자로 실험하고 세 가지 결과를 비교해 봐']
+const insights = ['', '공 하나는 한 문만 지나가. 두 문을 모두 열면 각 문을 지난 공의 자국이 한 판에 모여.',
   '물결의 마루와 골이 만나면 진동이 작아져. 문 하나를 닫았는데 오히려 부표가 더 크게 움직일 수도 있어!',
   '양자는 한 번에 한 점으로 검출돼. 같은 조건에서 많이 모으면 두 경로의 가능성이 간섭한 무늬가 드러나.',
   '어느 문을 지났는지 구별할 수 있는 기록이 남으면 간섭이 약해져. 사람이 기록을 읽지 않아도 그래.',
@@ -117,8 +117,8 @@ function home() {
 function begin(n) {
   // A page opened during deployment can have the previous index and a new
   // mission menu. Fetch the whole game once before replacing the playfield.
-  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startQuantum,window.startCannon][n]
-  const models={3:window.fringes,4:window.observation,5:window.resonance}
+  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startLab,window.startCannon][n]
+  const models={3:window.fringes,4:window.observation,5:window.resonance,6:window.observation&&window.resonance&&window.laboratory}
   if(!init||(n in models&&(!models[n]||!window.quanta))){
     const url=new URL(location.href)
     const key=n===3?'reloadBands':'reloadMission'+n
@@ -190,7 +190,7 @@ const actions = {
   home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
   help:()=>{
     modal('게임 방법','<div class="a-note a-help"></div>'+btn('close','확인',null,'a-gold'))
-    panel.querySelector('.a-help').textContent=helpText||'성문에서 시작해 다섯 미션을 해결하세요. 미션 선택에서 원하는 곳으로 바로 갈 수 있어요.\n\n컴퓨터는 마우스와 키보드, 휴대폰은 화면 버튼을 사용해요. 왼쪽 위 일시 정지 또는 Esc로 미션을 바꾸거나 처음으로 돌아갑니다.\n\n자유 실험실에서는 두 문 사이 거리와 파장을 직접 바꾸며 검출 무늬를 비교해 보세요.'
+    panel.querySelector('.a-help').textContent=helpText||'성문에서 시작해 다섯 미션을 해결하세요. 미션 선택에서 원하는 곳으로 바로 갈 수 있어요.\n\n컴퓨터는 마우스와 키보드, 휴대폰은 화면 버튼을 사용해요. 왼쪽 위 일시 정지 또는 Esc로 미션을 바꾸거나 처음으로 돌아갑니다.\n\n자유 실험실에서 공·물결·양자를 바꿔 가며 두 문과 파장, 관측 강도, 위상을 조절해 보세요. 실험 기록을 저장하면 결과를 겹쳐 볼 수 있어요.'
   },
   audio:()=>{muted=!muted;save('muted',muted?'1':'0');header();syncAudio()},
   full:async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{modal('전체 화면','<p>이 브라우저에서 전체 화면을 사용할 수 없어요.</p>')}},

@@ -68,7 +68,7 @@ function quantumBrush(c){
     if(fill){c.fillStyle=fill;c.fill()}
     if(stroke){c.strokeStyle=stroke;c.stroke()}
   }
-  function rig(w,y,depth,config,burst,time,markers=null,interactive=false){
+  function rig(w,y,depth,config,burst,time,markers=null,interactive=false,source=null){
     const cx=w/2,s=Math.min(w/565,depth/245,1.95),gy=y+depth*.23,ey=y+depth*.75
     const gap=config.gap*w*.119,slot=w*.048
     // A single coherent source illuminates both openings.
@@ -161,6 +161,14 @@ function quantumBrush(c){
     }
     c.save();c.translate(cx,ey);c.scale(s,s)
     ellipse(0,36,93,17,'#050921a8')
+    if(source){
+      if(source.naturalWidth){
+        const width=119*source.naturalWidth/source.naturalHeight
+        c.drawImage(source,-width/2,-66,width,119)
+      }
+      c.restore()
+      return
+    }
     if(emitter.naturalWidth)c.drawImage(emitter,-96,-62,192,113)
     shine(0,-31,burst?61:29+7*Math.sin(time*.003),'#baffff8e')
     for(let i=0;i<14;i++){
@@ -182,177 +190,4 @@ function quantumBrush(c){
   return {aqua,gold,red,tau,box,line,shine,text,grad,ellipse,rig}
 }
 window.quanta={distribution,sample,board,setup,emit,quantumBrush}
-
-window.startQuantum=function(root,stage,api){
-  const digits=n=>n.toLocaleString('ko-KR')
-  let record=null, live=board(setup(),'내 실험')
-  let burst=null,time=0,frameId,closed=false,prevTime=performance.now(),theory=false,refocus=false
-  root.innerHTML='<div class="qs"><div class="qscene"><canvas role="img" aria-label="두 문과 검출판"></canvas></div><section class="qcontrol" aria-label="실험 조작"></section></div>'
-  const canvas=root.querySelector('.qs canvas'),panel=root.querySelector('.qcontrol')
-  const ctx=canvas.getContext('2d')
-  const button=(action,label,cls='',pressed=null,off=false)=>'<button type="button" class="'+cls+'" data-qa="'+action+'"'+(pressed===null?'':' aria-pressed="'+pressed+'"')+(off?' disabled':'')+'>'+label+'</button>'
-  const row=s=>'<div class="qrow">'+s+'</div>'
-  const range=(key,title)=>'<label><span class="qstat">'+title+'<b>'+live.config[key].toFixed(1)+'배</b></span><input type="range" aria-label="'+title+'" min="6" max="16" step="1" value="'+Math.round(live.config[key]*10)+'" data-qrange="'+key+'"></label>'
-  const ready=()=>!api.paused()&&!closed&&!burst
-  function present(title,actions){
-    const focused=panel.querySelector('button:focus')?.dataset.qa
-    if(burst)refocus=!!focused
-    panel.innerHTML='<div class="qhead"><img alt="" src="art/hero-orbit.webp"><div><small>자유 실험</small><strong>'+title+'</strong></div></div>'+
-      '<div class="qactions">'+actions+'</div>'
-    panel.scrollTop=0
-    if(!burst&&(focused||refocus)){
-      const same=focused&&panel.querySelector('[data-qa="'+focused+'"]:enabled')
-      ;(same||panel.querySelector('button:enabled'))?.focus({preventScroll:true})
-      refocus=false
-    }
-  }
-  function update(){
-    canvas.setAttribute('aria-label',(record?record.title+' '+record.points.length+'개, ':'')+live.title+' '+live.points.length+'개 검출')
-    const c=live.config
-    const control=row(['왼쪽 문','오른쪽 문'].map((v,i)=>button('gate'+i,v+(c.gates&(1<<i)?' 열림':' 닫힘'),'',!!(c.gates&(1<<i)))).join(''))+
-      '<div class="qstat">경로 기록</div>'+row(['끄기','부분','완전'].map((v,i)=>button('vis'+i,v,'',c.visibility===1-i*.5,c.gates!==3)).join(''))+
-      range('gap','문 간격')+range('wave','파장')+
-      (c.gates?row([1,50,500,2000].map(n=>button('add'+n,'+'+digits(n),'',null,live.points.length>=10000)).join('')):'<div class="qnote">문을 열어야 검출할 수 있어.</div>')+
-      row(button('curve','이론 분포','',theory)+button('pin','비교판 고정','',null,!live.points.length)+button('reset','초기화'))+
-      '<div class="qmini">조건을 바꾸면 새 판을 시작해. 검출 수를 맞춰 비교해 봐. 각 판은 10,000개까지 기록해.</div>'
-    present('내가 만드는 무늬',control)
-  }
-  function shoot(n,done){
-    const start=live.points.length
-    burst={start,n,age:0,duration:n-start===1?1050:n-start<100?1200:1850,done}
-    api.sound('shot')
-    present('검출 중','<div class="qstat"><span>모인 점</span><b></b></div><div class="qtrack"><i></i></div>')
-    progress()
-  }
-  function progress(){
-    panel.querySelector('.qstat b').textContent=digits(live.points.length)+' / '+digits(burst.n)
-    panel.querySelector('.qtrack i').style.width=live.points.length/burst.n*100+'%'
-  }
-  function change(config){
-    if(!record&&live.points.length)record={...live,title:'이전 판'}
-    live=board(config,'내 실험')
-  }
-  function act(id){
-    if(!ready())return
-    const i=Number(id.slice(-1))
-    if(id.startsWith('add'))return shoot(Math.min(10000,live.points.length+Number(id.slice(3))),update)
-    if(id.startsWith('gate'))change({...live.config,gates:live.config.gates^(1<<i)})
-    if(id.startsWith('vis')&&live.config.visibility!==1-i*.5)change({...live.config,visibility:1-i*.5})
-    if(id==='curve')theory=!theory
-    if(id==='pin'&&live.points.length){
-      record={...live,title:'고정한 판'}
-      live=board(live.config,'내 실험')
-    }
-    if(id==='reset'){record=null;live=board(setup(),'내 실험');theory=false}
-    api.sound('click');update()
-  }
-  panel.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled)act(b.dataset.qa)})
-  panel.addEventListener('input',e=>{
-    const key=e.target.dataset.qrange
-    if(!key||!ready())return
-    const val=+e.target.value/10
-    change({...live.config,[key]:val})
-    e.target.parentElement.querySelector('b').textContent=val.toFixed(1)+'배'
-    panel.querySelector('[data-qa=pin]').disabled=true
-    panel.querySelectorAll('[data-qa^=add]').forEach(b=>b.disabled=false)
-  })
-  const c=ctx
-  const {aqua,gold,box,line,shine,text,grad,ellipse,rig:drawRig}=quantumBrush(c)
-  let w,h,scale
-  const rig=(y,depth)=>drawRig(w,y,depth,live.config,burst,time)
-  function device(b,y,height,ref=false){
-    const config=b.config,large=w>670&&height>190
-    const fs=large?18:w>465?15:12
-    const left=w*(w>650?.10:.055)+7,width=w-left*2
-    const top=y+fs*1.8+7,dh=height-(top-y)-9
-    const col=ref?gold:aqua
-    const key=!config.gates?'':config.gates===3?(config.visibility===1?'두 문 · 기록 꺼짐':config.visibility===0?'두 문 · 완전 기록':'두 문 · 부분 기록'):config.gates===1?'왼쪽 문':'오른쪽 문'
-    const short=w<600
-    const desc=short?' · '+config.gap.toFixed(1)+' / '+config.wave.toFixed(1):' · 간격 '+config.gap.toFixed(1)+' · 파장 '+config.wave.toFixed(1)
-    const info=key+(w>=385?desc:'')
-    box(left-13,y-4,width+26,height+8,17,'#071733b5')
-    box(left-9,y,width+18,height,14,grad(y,height,'#213f66f5','#0f2646eb','#0a1941ec'),'#e5b56d')
-    line(left+9,y+1,left+width-9,y+1,'#fffbd9b3')
-    const ly=y+fs*1.05
-    text(b.title,left+5,ly,fs,'#f6fbff','left')
-    text(info,w*.5,ly,fs*.88,'#a9cbe9')
-    text(digits(b.points.length)+'개',left+width-5,ly,fs,col,'right')
-    if(dh<3)return
-    box(left,top,width,dh,7,grad(top,dh,'#050920','#0b1531','#060f25'),'#3c5680')
-    for(let i=1;i<20;i++)line(left+i*width/20,top+1,left+i*width/20,top+dh-1,i===10?'#7794bd69':'#7197d120')
-    for(let i=1;i<5;i++)line(left+1,top+i*dh/5,left+width-1,top+i*dh/5,'#7794bd25')
-    if(!b.points.length){
-      const sy=top+dh*.51
-      text(ref?'검출 기록 없음':'검출 대기 중',w/2,sy,Math.min(fs,dh*.5),'#a4b7cf')
-      for(const s of [-1,1])line(w/2+s*fs*4,sy,w/2+s*width*.34,sy,'#527596')
-    }
-    const radius=Math.min(3,Math.max(1.1,Math.sqrt(dh*width)*.006))
-    c.fillStyle=col+'dc'
-    for(const [x,z] of b.points)c.fillRect(left+x*width-radius*.5,top+z*dh-radius*.5,radius,radius)
-    if(b.points.length&&(!ref&&burst||b.points.length===1)){
-      const [x,z]=b.points[b.points.length-1],px=left+x*width,py=top+z*dh
-      shine(px,py,22,col+'e9')
-      ellipse(px,py,3,3,'white')
-      if(b.points.length===1){
-        const radius=10+2*Math.sin(time*.006)
-        ellipse(px,py,radius,radius,null,col)
-      }
-    }
-    if(theory&&b.model){
-      const p=b.model.weights,max=Math.max(...p)
-      c.beginPath()
-      for(let i=0;i<p.length;i++)c.lineTo(left+width*i/N,top+dh*(.96-.85*p[i]/max))
-      c.lineWidth=2;c.strokeStyle='#ff8dbf';c.stroke();c.lineWidth=1
-      text('이론',left+8,top+11,12,'#ffb2d6','left')
-    }
-  }
-  function boardsHeight(){return h*(record?(h>480?.545:.615):(h>480?.405:.475))}
-  function paint(){
-    if(w<40||h<40)return
-    c.clearRect(0,0,w,h)
-    const margin=Math.min(w*.03,h*.037), boardsH=boardsHeight()
-    const bh=record?(boardsH-margin*.5)/2:boardsH
-    if(record)device(record,margin,bh,true)
-    device(live,margin+(record?bh+margin*.5:0),bh)
-    const y=margin+boardsH+6
-    rig(y,h-y)
-  }
-  function resize(){
-    w=canvas.clientWidth;h=canvas.clientHeight;scale=Math.min(2,window.devicePixelRatio||1)
-    canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
-    c.setTransform(scale,0,0,scale,0,0);paint()
-  }
-  const watcher=new ResizeObserver(resize)
-  watcher.observe(canvas)
-  function frame(t){
-    if(closed)return
-    const dt=Math.max(0,Math.min(70,t-prevTime));prevTime=t
-    if(!api.paused()&&!document.hidden){
-      time+=dt
-      const wasBurst=!!burst
-      if(burst){
-        burst.age+=dt
-        const {start,n,age,duration,done}=burst
-        const target=start+Math.floor((n-start)*Math.min(1,Math.max(0,(age-320)/(duration-320))))
-        emit(live,target-live.points.length)
-        progress()
-        if(age>=duration){burst=null;api.sound('hit');done()}
-      }
-      // Idle boards can hold 20,000 points. Animate only the emitter and gates.
-      if(wasBurst||prevLive!==live||prevTheory!==theory){
-        paint();prevLive=live;prevTheory=theory
-      }else if(w>=40&&h>=40){
-        const y=Math.min(w*.03,h*.037)+boardsHeight()+6
-        c.save();c.beginPath();c.rect(0,y,w,h-y);c.clip()
-        c.clearRect(0,y,w,h-y);rig(y,h-y);c.restore()
-      }
-    }
-    frameId=requestAnimationFrame(frame)
-  }
-  let prevLive,prevTheory
-  api.help('문을 열고 검출할 수를 선택하세요. 비교판을 고정하고 조건 하나만 바꾸세요. 분홍색 이론선은 각 판의 최댓값에 맞춘 확률 분포예요. 이 모형은 검출된 점만 비교해요.')
-  update();resize()
-  frameId=requestAnimationFrame(frame)
-  return ()=>{closed=true;cancelAnimationFrame(frameId);watcher.disconnect();panel.remove()}
-}
 })()
