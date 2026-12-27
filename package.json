@@ -13,6 +13,8 @@
     "test:arcade:touch": "node tests/touch-arcade.cjs",
     "test:surf": "node tests/surf.cjs",
     "test:surf:touch": "node tests/surf.cjs --touch",
+    "test:pulse": "node tests/pulse.cjs",
+    "test:pulse:touch": "node tests/pulse.cjs --touch",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

@@ -1,6 +1,102 @@
 'use strict'
+// Both the lesson and the challenge show samples from the same two-slit model.
+window.bandScene=function(canvas,source,colors){
+  const c=canvas.getContext('2d')
+  const {box,line,ellipse,shine,text,grad,rig}=window.quanta.quantumBrush(c)
+  const letters='ABC'
+  let w,h,deck,left,width,top,height,dirty=true
+  function resize(){
+    w=canvas.clientWidth;h=canvas.clientHeight
+    const d=Math.min(devicePixelRatio||1,2)
+    canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)
+    c.setTransform(d,0,0,d,0,0)
+    deck=h*.54
+    left=Math.max(17,w*.053);width=w-2*left
+    top=Math.min(18,deck*.07);height=deck-top-Math.min(27,deck*.15)
+    const size=Math.min(w/565,(h-deck)/245,1.95)
+    source.style.width=(196*size)+'px'
+    source.style.height=(116*size)+'px'
+    source.style.top=deck+(h-deck)*.75-63*size+'px'
+    dirty=true
+  }
+  function detector({active,level,theory,passed,clock,flash,hits}){
+    const count=()=>active.points.length
+    if(width<=0||height<=0)return
+    c.save()
+    c.beginPath();c.rect(0,0,w,deck);c.clip()
+    c.clearRect(0,0,w,deck)
+    const edge=top+height,weights=active.model.weights
+    const m=Math.min(8,top*.6)
+    box(left-m,top-m,width+2*m,height+2*m,12,grad(top,height,'#275486','#111e46','#274672'),'#dcb677')
+    box(left,top,width,height,7,grad(top,height,'#050b24','#101d40','#050c25'),'#83b5ff80')
+    for(let j=1;j<24;j++){
+      const x=left+width*j/24
+      line(x,top,x,edge,j===12?'#a1c6ff54':'#94bfff1b')
+    }
+    for(let j=1;j<5;j++)line(left,top+j*height/5,left+width,top+j*height/5,'#9dbfff16')
+    level.targets.forEach(({lo,hi},i)=>{
+      const x=left+lo/weights.length*width,span=(hi-lo)/weights.length*width,col=colors[i]
+      const cx=x+span/2,r=Math.min(w<480?10:13,deck*.075)
+      const mark=passed(i),full=hits&&hits[i]>=level.targets[i].need
+      box(x,top,span,height,2,col+(mark?'33':'17'))
+      line(x,top,x,edge,col+'be');line(x+span,top,x+span,edge,col+'be')
+      for(const y of [top,edge])line(x,y,x+span,y,col,mark?3:1.5)
+      if(hits){
+        const fraction=hits[i]/level.targets[i].need
+        box(x,edge-height*fraction,span,height*fraction,1,col+'32')
+        if(fraction>0)line(x,edge-height*fraction,x+span,edge-height*fraction,full?'#85ffdb':col,2)
+      }
+      ellipse(cx,edge+5,r+2,r+2,'#031533')
+      ellipse(cx,edge+5,r,r,mark?'#87ffe3':col)
+      text(full?'✓':letters[i],cx,edge+5,r*1.2,'#091b39')
+    })
+    if(theory){
+      // The overlay indicates relative density, whereas each displayed
+      // percentage integrates the finite target region over the full screen.
+      const max=Math.max(...weights)
+      c.beginPath()
+      for(let i=0;i<weights.length;i++){
+        c.lineTo(left+width*(i+.5)/weights.length,edge-height*(.045+.87*weights[i]/max))
+      }
+      c.strokeStyle=count()?'#efb9ffb0':'#efb9ff';c.lineWidth=1.8
+      c.shadowColor='#d468ff';c.shadowBlur=7;c.stroke()
+      c.shadowBlur=0;c.lineWidth=1
+      c.lineTo(left+width,edge);c.lineTo(left,edge);c.closePath()
+      c.fillStyle=grad(top,height,'#d893ff45','#c280ff0a');c.fill()
+    }
+    const size=Math.min(3.2,Math.max(1.45,Math.sqrt(width*height)*.006))
+    c.globalCompositeOperation='lighter'
+    for(const [x,z,color] of active.points){
+      const px=left+x*width,py=top+z*height
+      c.fillStyle='#14ecff21';c.fillRect(px-size*1.2,py-size*1.2,size*2.4,size*2.4)
+      c.fillStyle=color||'#78f7fffa';c.fillRect(px-size*.5,py-size*.5,size,size)
+    }
+    if(count()&&(count()===1||clock-flash<450)){
+      const [x,z]=active.points.at(-1),px=left+x*width,py=top+z*height
+      const radius=count()===1?11:6
+      shine(px,py,radius*2,'#45eaffc4');ellipse(px,py,2.8,2.8,'white')
+      if(count()===1)ellipse(px,py,radius,radius,null,'#99ffff')
+    }
+    c.restore()
+  }
+  function draw(state,redraw,reduced){
+    if(dirty||redraw)detector(state)
+    dirty=false
+    c.clearRect(0,deck,w,h-deck)
+    rig(w,deck,h-deck,state.active.config,reduced?null:state.burst,reduced?0:state.clock,false,true)
+  }
+  resize()
+  const watcher=new ResizeObserver(resize)
+  watcher.observe(canvas)
+  return {draw,visible:()=>w>=40&&h>=40,dispose:()=>watcher.disconnect()}
+}
+window.bandScene.slider=(key,label,keys)=>'<div class="qb-dial"><span>'+label+' <kbd>'+keys+'</kbd><output></output></span>'+
+    '<button class="qb-minus" aria-label="'+label+' 한 칸 줄이기">−</button>'+
+    '<input aria-label="'+label+'" name="'+key+'" type="range" min="60" max="160" step="2">'+
+    '<button class="qb-plus" aria-label="'+label+' 한 칸 늘리기">+</button></div>'
+
 window.startBands=function(root,stage,api){
-  const {board,setup,emit,quantumBrush}=window.quanta
+  const {board,setup,emit}=window.quanta
   const {levels,read,win,solve}=window.fringes
   const colors=['#ffda70','#be9cff','#ff93af']
   const names=['빛나는 첫 띠','움직이는 틈','좁은 봉우리','빛과 그림자','쌍둥이 신호','어둠의 띠']
@@ -23,10 +119,7 @@ window.startBands=function(root,stage,api){
   const goal=1000,limit=5000,letters='ABC'
   const fmt=n=>n.toLocaleString('ko-KR')
   const factor=n=>(n/100).toFixed(2)+'배'
-  const slider=(key,label,keys)=>'<div class="qb-dial"><span>'+label+' <kbd>'+keys+'</kbd><output></output></span>'+
-    '<button class="qb-minus" aria-label="'+label+' 한 칸 줄이기">−</button>'+
-    '<input aria-label="'+label+'" name="'+key+'" type="range" min="60" max="160" step="2">'+
-    '<button class="qb-plus" aria-label="'+label+' 한 칸 늘리기">+</button></div>'
+  const slider=window.bandScene.slider
   root.innerHTML='<section class="qb">'+
     '<div class="qb-scene">'+
       '<div class="qb-tools"><strong>검출판</strong><span><b>0</b> / 1,000개</span>'+
@@ -42,8 +135,7 @@ window.startBands=function(root,stage,api){
       '<div class="qb-actions"><button class="qb-single">1개 발사 <kbd>Space</kbd></button><button class="qb-fifty">50개 발사</button>'+
       '<button class="qb-burst"></button><button class="qb-next" hidden></button></div>'+
     '</section></section>'
-  const $=s=>root.querySelector(s),game=$('.qb'),canvas=$('canvas'),c=canvas.getContext('2d')
-  const {box,line,ellipse,shine,text,grad,rig}=quantumBrush(c)
+  const $=s=>root.querySelector(s),game=$('.qb'),canvas=$('canvas')
   const wave=$('[name=wave]'),gap=$('[name=gap]'),curve=$('.qb-curve'),source=$('.qb-source')
   const single=$('.qb-single'),fifty=$('.qb-fifty'),rapid=$('.qb-burst'),next=$('.qb-next'),back=$('.qb-back'),hint=$('.qb-hint')
   const info=$('.qb-text'),counter=$('.qb-tools span'),bar=$('.qb-track i')
@@ -52,7 +144,8 @@ window.startBands=function(root,stage,api){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   let round=0,level,active,previous,targets,probs,matched,hints,clear
   let total=0,misses=0,usedHint=false,theory=true,closed=false,burst=null
-  let w,h,deck,left,width,top,height,stepTime=0,clock=0,raf,dirty=true,flash=-1e3
+  const view=window.bandScene(canvas,source,colors)
+  let stepTime=0,clock=0,raf,dirty=true,flash=-1e3
   const paused=()=>closed||api.paused()
   const count=()=>active.points.length
   const passed=i=>probs[i]>=level.targets[i].min&&probs[i]<=level.targets[i].max
@@ -243,92 +336,18 @@ window.startBands=function(root,stage,api){
     adjust(el,sign*(e.shiftKey?10:2))
   })
 
-  function resize(){
-    w=canvas.clientWidth;h=canvas.clientHeight
-    const d=Math.min(devicePixelRatio||1,2)
-    canvas.width=Math.round(w*d);canvas.height=Math.round(h*d)
-    c.setTransform(d,0,0,d,0,0)
-    deck=h*.54
-    left=Math.max(17,w*.053);width=w-2*left
-    top=Math.min(18,deck*.07);height=deck-top-Math.min(27,deck*.15)
-    const size=Math.min(w/565,(h-deck)/245,1.95)
-    source.style.width=(196*size)+'px'
-    source.style.height=(116*size)+'px'
-    source.style.top=deck+(h-deck)*.75-63*size+'px'
-    dirty=true
-  }
-  function detector(){
-    if(width<=0||height<=0)return
-    c.save()
-    c.beginPath();c.rect(0,0,w,deck);c.clip()
-    c.clearRect(0,0,w,deck)
-    const edge=top+height,weights=active.model.weights
-    const m=Math.min(8,top*.6)
-    box(left-m,top-m,width+2*m,height+2*m,12,grad(top,height,'#275486','#111e46','#274672'),'#dcb677')
-    box(left,top,width,height,7,grad(top,height,'#050b24','#101d40','#050c25'),'#83b5ff80')
-    for(let j=1;j<24;j++){
-      const x=left+width*j/24
-      line(x,top,x,edge,j===12?'#a1c6ff54':'#94bfff1b')
-    }
-    for(let j=1;j<5;j++)line(left,top+j*height/5,left+width,top+j*height/5,'#9dbfff16')
-    level.targets.forEach(({lo,hi},i)=>{
-      const x=left+lo/weights.length*width,span=(hi-lo)/weights.length*width,col=colors[i]
-      const cx=x+span/2,r=Math.min(w<480?10:13,deck*.075)
-      const mark=passed(i)
-      box(x,top,span,height,2,col+(mark?'33':'17'))
-      line(x,top,x,edge,col+'be');line(x+span,top,x+span,edge,col+'be')
-      for(const y of [top,edge])line(x,y,x+span,y,col,mark?3:1.5)
-      ellipse(cx,edge+5,r+2,r+2,'#031533')
-      ellipse(cx,edge+5,r,r,mark?'#87ffe3':col)
-      text(letters[i],cx,edge+5,r*1.2,'#091b39')
-    })
-    if(theory){
-      // The overlay indicates relative density, whereas each displayed
-      // percentage integrates the finite target region over the full screen.
-      const max=Math.max(...weights)
-      c.beginPath()
-      for(let i=0;i<weights.length;i++){
-        c.lineTo(left+width*(i+.5)/weights.length,edge-height*(.045+.87*weights[i]/max))
-      }
-      c.strokeStyle=count()?'#efb9ffb0':'#efb9ff';c.lineWidth=1.8
-      c.shadowColor='#d468ff';c.shadowBlur=7;c.stroke()
-      c.shadowBlur=0;c.lineWidth=1
-      c.lineTo(left+width,edge);c.lineTo(left,edge);c.closePath()
-      c.fillStyle=grad(top,height,'#d893ff45','#c280ff0a');c.fill()
-    }
-    const size=Math.min(3.2,Math.max(1.45,Math.sqrt(width*height)*.006))
-    c.globalCompositeOperation='lighter'
-    for(const [x,z] of active.points){
-      const px=left+x*width,py=top+z*height
-      c.fillStyle='#14ecff21';c.fillRect(px-size*1.2,py-size*1.2,size*2.4,size*2.4)
-      c.fillStyle='#78f7fffa';c.fillRect(px-size*.5,py-size*.5,size,size)
-    }
-    if(count()&&(count()===1||clock-flash<450)){
-      const [x,z]=active.points.at(-1),px=left+x*width,py=top+z*height
-      const radius=count()===1?11:6
-      shine(px,py,radius*2,'#45eaffc4');ellipse(px,py,2.8,2.8,'white')
-      if(count()===1)ellipse(px,py,radius,radius,null,'#99ffff')
-    }
-    c.restore()
-  }
   function frame(t){
     if(closed)return
     raf=requestAnimationFrame(frame)
-    if(paused()||w<40||h<40){stepTime=t;return}
+    if(paused()||!view.visible()){stepTime=t;return}
     if(t-stepTime<30)return
     const dt=Math.min(t-stepTime,110);stepTime=t;clock+=dt
     if(burst)detect(dt)
-    if(dirty||clock-flash<500){
-      detector()
-      dirty=clock-flash<500
-    }
-    c.clearRect(0,deck,w,h-deck)
-    rig(w,deck,h-deck,active.config,reduced?null:burst,reduced?0:clock,false,true)
+    view.draw({active,level,theory,passed,clock,flash,burst},dirty||clock-flash<500,reduced)
+    dirty=clock-flash<500
   }
   api.help('파장(← →)과 두 문 간격(A D)을 바꾸면 분홍색 확률 곡선이 움직여요. Shift와 함께 누르면 다섯 칸씩 바뀝니다. 각 구역의 이론 확률을 모두 목표에 맞춘 뒤 같은 설정으로 1,000개를 검출하세요.\n\n양자원이나 Space로 1개, F로 50개, R로 연사하거나 중지해요. 한 판에 5,000개까지 쏠 수 있어요. 조절하면 새 판이 열리고 이전 판으로 돌아갈 수 있어요.\n\n한 발은 점 하나를 남겨요. 이론 확률은 검출된 양자가 해당 구역에 모일 확률이며 실제 비율은 매번 달라져요. 판정에는 소수 첫째 자리로 반올림한 이론값을 써요. 힌트 없이 목표 미달 2회 이내로 완주하면 별 3개예요.')
-  start();resize()
-  const watcher=new ResizeObserver(resize)
-  watcher.observe(canvas)
+  start()
   raf=requestAnimationFrame(frame)
-  return ()=>{closed=true;controller.abort();watcher.disconnect();cancelAnimationFrame(raf)}
+  return ()=>{closed=true;controller.abort();view.dispose();cancelAnimationFrame(raf)}
 }
