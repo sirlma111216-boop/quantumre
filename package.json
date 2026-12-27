@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "test": "node --test tests/q.test.cjs && node tests/play.cjs",
+    "test:arcade": "node tests/arcade.cjs",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

@@ -1,5 +1,7 @@
 'use strict';
 window.startCannon = function startCannon(root, stage, api) {
+  const arcade=stage===7, duration=45;
+  let points=0, combo=0, best=0, goals=0, bonusGate=Math.random()<.5?0:1;
   const svg = body => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" aria-hidden="true">'+body+'</svg>';
   const reticle = svg('<circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="2"/>');
   const meter = '<div class="cn-hits"><b></b><b></b><b></b></div>';
@@ -28,6 +30,15 @@ window.startCannon = function startCannon(root, stage, api) {
   const canvas = $('.cn-field canvas'), c = canvas.getContext('2d');
   const field = $('.cn-field'), doors = all('.cn-door'), meters = all('.cn-hits');
   const shifts = all('.cn-shift'), fire = $('.cn-fire'), msg = $('.cn-status');
+  if (arcade) {
+    $('.cn-game').classList.add('cn-arcade');
+    $('.cn-assist').hidden=true;
+    $('.cn-help').innerHTML='표적 또는 <kbd>←</kbd> <kbd>→</kbd> 조준<br><kbd>Space</kbd> 한 번에 한 발';
+    $('.cn-fire small').textContent='한 발씩';
+    $('.cn-readout').innerHTML='<strong>45초</strong><i></i><span>0점</span><i></i><span>0 콤보</span>';
+    api.help('45초 안에 금빛 표적을 맞히세요. 성문을 누르거나 ← → 키로 왼쪽과 오른쪽 문을 선택하세요. 움직이는 방패에 막히면 A·D 또는 이동 버튼으로 대포를 옮기거나 기다리세요. 조준선이 민트색일 때 발사 버튼이나 스페이스바를 한 번 눌러 한 발씩 쏩니다. 한 발에 100점, 연속 명중할 때마다 10점씩 더해 최대 200점을 얻어요. 빗나가거나 방패 또는 다른 문을 맞히면 50점이 깎이고 콤보가 초기화돼요.');
+  }
+  const scoreFields=all('.cn-readout strong, .cn-readout span');
   const stop = new AbortController();
   const on = (obj, evt, cb) => obj.addEventListener(evt, cb, {signal:stop.signal});
   const sprite = name => { const im = new Image(); im.src = 'art/'+name+'.webp'; return im; };
@@ -37,7 +48,7 @@ window.startCannon = function startCannon(root, stage, api) {
   const TAU = Math.PI*2, GOLD='#ffda58', CYAN='#71ffed', RED='#ff805d';
 
   // Coordinates are fractions of castle height. Resizing only changes the projection.
-  const gate = [-.0505,.0505], radius=.005, opening=.017, barrier=.052, shieldPlane=.27;
+  const gate = [-.0505,.0505], radius=.005, opening=.017, barrier=arcade?.042:.052, shieldPlane=.27;
   let w,h,u,cx,gy,cy,size,dpr;
   function resize() {
     w=field.clientWidth; h=field.clientHeight; dpr=Math.min(2,devicePixelRatio||1);
@@ -58,7 +69,9 @@ window.startCannon = function startCannon(root, stage, api) {
   const active = () => alive && finish===null && !api.paused() && !document.hidden;
   const count = i => hits[i].length;
   const target = () => gate.findIndex(x=>Math.abs(x-aim)+radius<=opening);
-  const blocked = (src,dst) => startShield!==null && Math.abs(mix(src,dst,shieldPlane))<barrier+radius;
+  const shieldX = t => arcade ? .132*Math.sin(t*1.42+t*t*.012) : 0;
+  const blocked = (src,dst) => (arcade || startShield!==null) &&
+    Math.abs(mix(src,dst,shieldPlane)-shieldX(time+.45*shieldPlane))<barrier+radius;
   function gun() {
     const angle=Math.atan2(aim-pos,.22);
     const frame=clamp(Math.round(8+angle*8.7),0,16);
@@ -75,6 +88,14 @@ window.startCannon = function startCannon(root, stage, api) {
   function guide() {
     if (finish!==null || time<flashUntil) return;
     const i=target();
+    if (arcade) {
+      const side=bonusGate?'오른쪽':'왼쪽';
+      if (shots.length) say('발사! 표적을 확인하세요');
+      else if (i!==bonusGate) say(side+' 금빛 표적을 누르세요');
+      else if (blocked(gun().muzzle,aim)) say('방패 주의! 이동하거나 기다리세요','warn');
+      else say('지금 발사!','ok');
+      return;
+    }
     if (i<0) {
       if (startShield!==null) say((count(0)===3?'오른쪽':'왼쪽')+' 성문의 표적을 누르세요');
       else say('두 표적에 공을 3개씩! 먼저 성문을 누르세요');
@@ -84,13 +105,14 @@ window.startCannon = function startCannon(root, stage, api) {
   }
   function fireOnce() {
     if (!active() || time-lastShot<.21) return;
+    if (arcade && (shots.length || time>=duration)) return;
     const src=gun().muzzle, i=target();
     // Never spend extra ammunition on a completed door while the key is held.
     const inbound = j=>count(j)+shots.filter(s=>s.gate===j).length;
     if (i>=0 && inbound(i)>=3) return;
     if (startShield===null && (inbound(0)===3 || inbound(1)===3)) return;
     const shield=blocked(src,aim);
-    shots.push({src,dst:aim,at:time,gate:shield?-1:i,limit:shield?shieldPlane:1});
+    shots.push({src,dst:aim,at:time,gate:shield || (arcade && i!==bonusGate)?-1:i,limit:shield?shieldPlane:1});
     lastShot=time; api.sound('shot');
   }
   function impact(shot) {
@@ -100,7 +122,16 @@ window.startCannon = function startCannon(root, stage, api) {
       marks.push({x,p,at:time});
       if (marks.length>10) marks.shift();
       api.sound('miss');
-      say(p<1?'방어막에 막혔어요! 대포를 옮기세요':'성벽에 맞았어요. 둥근 표적을 눌러 보세요','warn',.72);
+      if (arcade) {
+        const loss=Math.min(points,50);points-=loss;combo=0;
+        say((p<1?'방패에 막힘':'표적을 놓쳤어요')+'  −'+loss+'점','warn',.4);
+      } else say(p<1?'방어막에 막혔어요! 대포를 옮기세요':'성벽에 맞았어요. 둥근 표적을 눌러 보세요','warn',.72);
+    } else if (arcade) {
+      const gained=100+Math.min(combo,10)*10;
+      points+=gained; combo++; goals++; best=Math.max(combo,best);
+      if (Math.random()<.79) bonusGate=1-bonusGate;
+      say('+'+gained+'점! 다음은 '+(bonusGate?'오른쪽':'왼쪽'),'ok',.36);
+      api.sound('hit');
     } else {
       hits[i].push(x);
       meters[i].children[count(i)-1].classList.add('active');
@@ -134,7 +165,7 @@ window.startCannon = function startCannon(root, stage, api) {
   on(field,'lostpointercapture',()=>{aimPointer=undefined;});
   doors.forEach((button,i)=>on(button,'click',e=>{if (active() && e.detail===0) point(gate[i]);}));
   on($('.cn-assist'),'click',()=>{
-    if (!active()) return;
+    if (!active() || arcade) return;
     const i=target()>=0 && count(target())<3 ? target() : count(0)<3 ? 0 : 1;
     usedHelp=true; point(gate[i]); pos=i?.14:-.14; api.sound('click');
   });
@@ -157,7 +188,7 @@ window.startCannon = function startCannon(root, stage, api) {
     keys.add(e.code);
     if (e.code==='Space') fireOnce();
     if (e.code==='KeyA' || e.code==='KeyD') move(e.code==='KeyA'?-1:1,.01);
-    if (e.code.startsWith('Arrow')) point(aim+(e.code==='ArrowLeft'?-.004:.004));
+    if (e.code.startsWith('Arrow')) point(arcade?gate[Number(e.code==='ArrowRight')]:aim+(e.code==='ArrowLeft'?-.004:.004));
   });
   on(window,'keyup',e=>keys.delete(e.code));
   function release() { keys.clear(); aimPointer=undefined; }
@@ -167,13 +198,24 @@ window.startCannon = function startCannon(root, stage, api) {
     const left=keys.has('KeyA')||keys.has('move0'), right=keys.has('KeyD')||keys.has('move1');
     const firing=keys.has('Space')||keys.has('fire');
     if (left!==right) move(right?1:-1,dt*.255);
-    if (keys.has('ArrowLeft')!==keys.has('ArrowRight')) point(aim+(keys.has('ArrowLeft')?-1:1)*.117*dt);
-    if (firing) fireOnce();
+    if (!arcade && keys.has('ArrowLeft')!==keys.has('ArrowRight')) point(aim+(keys.has('ArrowLeft')?-1:1)*.117*dt);
+    if (firing && !arcade) fireOnce();
     shifts[0].classList.toggle('cn-held',left); shifts[1].classList.toggle('cn-held',right);
     fire.classList.toggle('cn-held',firing);
     for (let j=shots.length-1;j>=0;j--) {
       const s=shots[j];
       if ((time-s.at)/.45>=s.limit) {shots.splice(j,1);impact(s);}
+    }
+    if (arcade) {
+      const left=Math.max(0,Math.ceil(duration-time));
+      [left+'초',points.toLocaleString('ko-KR')+'점',combo+' 콤보'].forEach((s,i)=>{
+        if (scoreFields[i].textContent!==s) scoreFields[i].textContent=s;
+      });
+      scoreFields[0].classList.toggle('cn-urgent',left<=10);
+      fire.disabled=!!shots.length || left===0 || time-lastShot<.21;
+      if (time>=duration && !shots.length && finish===null) {
+        finish=time;release();say('시간 종료! '+points.toLocaleString('ko-KR')+'점','ok');
+      }
     }
     guide();
   }
@@ -210,6 +252,14 @@ window.startCannon = function startCannon(root, stage, api) {
   }
   function drawDoor(i) {
     const x=cx+gate[i]*u, cleared=count(i)===3;
+    if (arcade && i!==bonusGate) {
+      const r=u*opening;
+      c.save();c.translate(x,gy);
+      c.beginPath();c.roundRect(-r,-u*.113,r*2,u*.226,r);
+      paint('#091734e4');paint('#89abc2',2);
+      for (let s of [-1,1]) line(-r*.54,s*r*.54,r*1.08,-s*r*1.08,'#adc5ea',3);
+      c.restore();return;
+    }
     const color=cleared?CYAN:GOLD, r=u*opening;
     c.save();c.translate(x,gy);
     c.shadowBlur=9;c.shadowColor=color;
@@ -231,13 +281,17 @@ window.startCannon = function startCannon(root, stage, api) {
   }
   function drawShield() {
     const by=path({src:0,dst:0},shieldPlane)[1], height=Math.max(14,h*.055), half=u*barrier;
-    c.save();c.translate(cx,by);
+    c.save();c.translate(cx+u*shieldX(time),by);
     c.shadowBlur=10;c.shadowColor='#ff5252';
     c.beginPath();c.roundRect(-half,-height/2,half*2,height,4);
     paint(gradient(-height/2,height/2,'#ee493c','#a62a45','#611742'));paint('#ffc2ad',1.5);
     c.shadowBlur=0;
     for(let i=-3;i<=3;i++) line(half*i/4-3,height*.29,6,-height*.58,'#ffad81',3);
-    if (target()>=0 && blocked(gun().muzzle,aim)) {
+    if (arcade) {
+      c.scale(shieldX(time+.08)>shieldX(time)?1:-1,1);
+      c.beginPath();c.moveTo(half+5,-6);c.lineTo(half+12,0);c.lineTo(half+5,6);
+      paint('#71223c',6);paint('#ffefb4',3);
+    } else if (target()>=0 && blocked(gun().muzzle,aim)) {
       const dx=(target()===0?-1:1);
       c.scale(dx,1);
       for (let n=0;n<2;n++) {
@@ -249,7 +303,7 @@ window.startCannon = function startCannon(root, stage, api) {
   }
   function drawAim(src) {
     const s={src,dst:aim}, blockedNow=blocked(src,aim), limit=blockedNow?shieldPlane:1;
-    const color=blockedNow?RED:(target()>=0?CYAN:'#fff');
+    const color=blockedNow || (arcade && target()>=0 && target()!==bonusGate)?RED:(target()>=0?CYAN:'#fff');
     const [x,y]=path(s,limit);
     c.save();
     c.beginPath();
@@ -306,7 +360,7 @@ window.startCannon = function startCannon(root, stage, api) {
     const {frame,muzzle}=gun();
     c.lineCap='round'; c.lineJoin='round';
     landscape();drawDoor(0);drawDoor(1);
-    if(startShield!==null) drawShield();
+    if(arcade || startShield!==null) drawShield();
     if(finish===null) drawAim(muzzle);
     drawCannon(frame,muzzle);drawEffects();
   }
@@ -314,7 +368,11 @@ window.startCannon = function startCannon(root, stage, api) {
     const dt=clamp((now-last)/1000,0,.08);last=now;
     if (!api.paused() && !document.hidden) {
       tick(dt);paintFrame();
-      if (finish!==null && time-finish>.82) {
+      if (arcade && finish!==null && time-finish>.55) {
+        api.done(points, '명중 '+goals+'회 · 실패 '+missed+'회 · 최고 '+best+'콤보');
+        return;
+      }
+      if (!arcade && finish!==null && time-finish>.82) {
         api.done(1+Number(!usedHelp)+Number(!missed),'왼쪽 3개, 오른쪽 3개 통과! 공 하나는 한 문만 지나가요. 두 문 뒤에 쌓인 공의 수는 어느 쪽에 쏘았는지에 따라 달라져요.');
         return;
       }

@@ -47,6 +47,20 @@
   border-color:#ffed94;background:linear-gradient(#ffdc63,#ffb224);box-shadow:0 3px #b26914,0 0 26px #ffb02822
 }
 .cn-fire small {font-size:13px;opacity:.8}
+.cn-arcade .cn-assist {display:none}
+.cn-arcade .cn-readout {font-variant-numeric:tabular-nums;font-size:16px}
+.cn-arcade .cn-readout strong {color:#8bffee}
+.cn-arcade .cn-readout strong.cn-urgent {color:#ff947c}
+.cn-arcade .cn-readout span:first-of-type {color:#ffd861}
+.cn-arcade .cn-fire:disabled {opacity:.65;cursor:wait}
+@media (max-width:720px) {
+  .cn-arcade .cn-readout {font-size:13px}
+  .cn-arcade .cn-controls {gap:24px}
+}
+@media (max-height:500px) and (min-width:610px) {
+  .cn-arcade .cn-readout {font-size:12px}
+  .cn-arcade .cn-status {margin-left:14%}
+}
 .cn-controls .cn-help {font-size:14px;line-height:1.6;display:block;color:#bdd8eb;font-weight:600}
 .cn-controls kbd {display:inline-block;font:inherit;font-size:13px;padding:1px 5px;background:#183452;box-shadow:0 1px 0 #648ebe;border:1px solid #648ebe;color:#fff;border-radius:5px;line-height:1.1}
 @media (max-width:820px) {

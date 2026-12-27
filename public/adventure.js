@@ -3,7 +3,8 @@
 const root = document.querySelector('#playfield')
 const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
-const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실']
+const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지']
+const highScore = () => Math.max(0,Number(read('arcade'))||0)
 const quests = ['', '두 성문 너머의 표적을 맞혀라', '물결이 서로 지워지는 곳을 찾아라', '점 하나에서 시작해 띠를 발견하라', '경로 기록 장치의 비밀을 밝혀라', '검출 무늬로 숨은 조건을 추리하라', '파장과 문 간격을 바꿔 나만의 실험을 해 봐']
 const insights = ['', '공은 한 번에 한 문을 지나가. 한쪽 문으로만 쏘면 다른 문 뒤에는 자국이 생기지 않아.',
   '물결의 마루와 골이 만나면 진동이 작아져. 문 하나를 닫았는데 오히려 부표가 더 크게 움직일 수도 있어!',
@@ -61,7 +62,7 @@ function syncAudio() {
   }
 }
 function header() {
-  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(stage===6?'LAB':'0'+stage)+'</b>'+titles[stage]+'</div>' :
+  const left = stage ? round('pause','일시 정지')+'<div class="a-name"><b>'+(stage===7?'45s':stage===6?'LAB':'0'+stage)+'</b>'+titles[stage]+'</div>' :
     '<div class="a-brand">'+icon('atom')+'<span>QUANTUM <b>EDU</b></span></div>'
   bar.innerHTML=left+'<div class="a-spacer"></div>'+
     (!stage?'<button data-act="log" class="a-count" aria-label="탐험 기록">'+icon('star')+total()+' <small>/ 15</small></button>':'')+
@@ -103,7 +104,7 @@ function home() {
     '<div class="a-tag">사라진 간섭무늬</div>'+
     '<div class="a-main">'+btn('start',total()&&total()<15&&titles.slice(1,6).some((_,i)=>!best(i+1))?'이어하기':'모험 시작','play','a-gold')+
     btn('map','미션 선택','list')+'</div></section>'+
-    '<nav class="a-links">'+btn('s6','자유 실험실','lab')+btn('film','실험 영상','film')+btn('log','탐험 기록','book')+'</nav>'
+    '<nav class="a-links">'+btn('arcade','대포 챌린지','star')+btn('s6','자유 실험실','lab')+btn('film','실험 영상','film')+'</nav>'
   const sky=root.querySelector('.a-night')
   for(let i=0;i<44;i++){
     const star=document.createElement('i')
@@ -113,9 +114,9 @@ function home() {
 }
 function begin(n) {
   reset(n)
-  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94'][n]+'.mp3'
+  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188'][n]+'.mp3'
   syncAudio()
-  const init = n===1?window.startCannon:n===2?window.startWater:window.startQuantum
+  const init = n===1||n===7?window.startCannon:n===2?window.startWater:window.startQuantum
   cleanup=init(root,n,{
     paused:()=>panel.open||document.hidden||stage!==n,
     help:t=>helpText=t,
@@ -123,6 +124,14 @@ function begin(n) {
     done:(score,summary)=>{
       if(stage!==n || finished)return
       finished=true
+      if(n===7){
+        const prev=highScore()
+        save('arcade',Math.max(prev,score))
+        modal(score>prev?'최고 기록 갱신!':'도전 완료!', '<strong class="a-points">'+score.toLocaleString()+'점</strong><p class="a-summary"></p><p>개인 최고 '+Math.max(prev,score).toLocaleString()+'점</p><div class="a-actions">'+btn('retry','다시 도전','reset','a-gold')+btn('home','처음 화면','home')+'</div>',true,'a-complete')
+        panel.querySelector('.a-summary').textContent=summary
+        sound('win')
+        return
+      }
       const earned=Math.min(3,Math.max(1,Math.floor(score)||1))
       save(n,Math.max(earned,best(n)))
       const end=n===5
@@ -135,14 +144,14 @@ function begin(n) {
   })
 }
 function map() {
-  modal('미션 선택','<div class="a-list">'+titles.slice(1).map((name,i)=>
+  modal('미션 선택','<div class="a-list">'+titles.slice(1,7).map((name,i)=>
     '<button data-act="s'+(i+1)+'"><b>'+(i===5?icon('lab'):'0'+(i+1))+'</b><span>'+name+'<small>'+quests[i+1]+'</small></span>'+
     (i<5?stars(best(i+1)):'')+icon('next')+'</button>').join('')+'</div>'+ (stage?btn('home','처음 화면','home'):''))
 }
 function log() {
   modal('탐험 기록 · '+total()+' / 15','<div class="a-list a-log">'+titles.slice(1,6).map((name,i)=>
     '<button data-act="s'+(i+1)+'"><span>'+name+' '+stars(best(i+1))+'<small>'+(best(i+1)?insights[i+1]:quests[i+1])+'</small></span>'+icon('next')+'</button>').join('')+'</div>'+
-    '<p class="a-tiny">이 브라우저에 미션별 최고 별점이 저장돼요.</p><div class="a-actions">'+btn('s6','자유 실험실','lab','a-gold')+btn('home','처음 화면','home')+'</div>',finished)
+    '<p class="a-tiny">대포 챌린지 최고 '+highScore().toLocaleString()+'점 · 이 브라우저에 저장돼요.</p><div class="a-actions">'+btn('s6','자유 실험실','lab','a-gold')+btn('home','처음 화면','home')+'</div>',finished)
 }
 function pause() {
   if(!stage||panel.open)return
@@ -155,6 +164,7 @@ function start() {
   if(!muted){voice.src='audio/0-1.mp3';play(voice)}
 }
 const actions = {
+  arcade:()=>modal('대포 챌린지','<p class="a-points">45초 · 최고 '+highScore().toLocaleString()+'점</p><div class="a-note">금빛 표적을 누르거나 ← →로 조준하세요. 움직이는 방패는 A와 D 또는 이동 버튼으로 피하세요.<br><br>발사 버튼이나 스페이스바를 한 번 누르면 공이 한 발 나가요. 명중하면 100점, 연속 명중하면 한 발에 최대 200점! 빗나가면 50점이 깎이고 연속 기록이 끊겨요.</div>'+btn('s7','도전 시작','play','a-gold')),
   home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
   help:()=>{
     modal('게임 방법','<div class="a-note a-help"></div>'+btn('close','확인',null,'a-gold'))
@@ -167,7 +177,7 @@ const actions = {
 document.addEventListener('click',e=>{
   const id=e.target.closest('[data-act]')?.dataset.act
   if(!id)return
-  if(/^s[1-6]$/.test(id))begin(+id[1])
+  if(/^s[1-7]$/.test(id))begin(+id[1])
   else actions[id]?.()
 })
 document.addEventListener('fullscreenchange',header)
