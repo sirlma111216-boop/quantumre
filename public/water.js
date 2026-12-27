@@ -1,321 +1,345 @@
-// Two identical, coherent secondary sources in a shallow ripple tank.
-// We neglect geometric spreading, so a single opening always gives I / Imax = 1/4.
-window.startWater = function startWater(root,stage,api) {
-  const TAU = Math.PI*2, gateX = 37, travel = 40, span = 46
-  const distance = (x,side) => Math.hypot(x-side*gateX,travel)
-  const waveLength = 2*(distance(span/5,-1)-distance(span/5,1))
-  const k = TAU / waveLength
-  const tank = document.createElement('section')
-  tank.className = 'wt'
-  tank.innerHTML = `
-    <div class="wt-head">
-      <div class="wt-num">1 / 3</div>
-      <div class="wt-copy" aria-live="polite"><strong></strong><div></div></div>
-      <button class="wt-hint" type="button">힌트</button>
-    </div>
-    <div class="wt-sea">
-      <canvas aria-label="두 수문에서 퍼지는 물결과 등대 부표"></canvas>
-      <input class="wt-track" type="range" min="-100" max="100" value="0" aria-label="부표 좌우 이동">
-      <button type="button" class="wt-gate wt-left"></button>
-      <button type="button" class="wt-gate wt-right"></button>
-      <div class="wt-legend"><i>+</i> 마루 <i>−</i> 골</div>
-      <div class="wt-source">↑ &nbsp; 한 파원에서 오는 물결 &nbsp; ↑</div>
-    </div>
-    <div class="wt-dock"><div class="wt-meter">
-      <div><span>물결 세기</span> <b></b><small></small></div>
-      <div class="wt-scale"><i></i><em></em></div>
-    </div>
-    <button type="button" class="wt-scan">신호 확인</button></div>`
-  root.appendChild(tank)
-  const $ = s => tank.querySelector(s)
-  const sea = $('.wt-sea'), canvas = $('canvas'), ctx = canvas.getContext('2d')
-  const beacon=new Image()
-  beacon.src='art/water-buoy.webp'
-  const field = document.createElement('canvas'), fctx = field.getContext('2d')
-  const gates = [$('.wt-left'),$('.wt-right')], active=[true,false]
-  const track = $('.wt-track'), scan = $('.wt-scan'), hint = $('.wt-hint')
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const rounds = [
-    ['등대에 힘을 보내세요','수문을 조절해 가운데 부표의 불을 최대로 밝혀요.','두 수문을 열면 가운데에서 마루와 마루가 만나요.','보강 간섭! 두 물결의 마루가 만나 부표가 크게 흔들려요.','90% 이상'],
-    ['잔잔한 곳을 찾으세요','두 문을 열고 부표를 좌우로 끌어 불을 약하게 만들어요.','표시된 원 안으로 부표를 옮겨 보세요. 마루와 골이 만나는 곳이에요.','상쇄 간섭! 마루와 골이 만나 부표가 거의 멈췄어요.','5% 이하'],
-    ['꺼진 등대를 살리세요','부표를 옮기지 않고 물결 세기를 25%로 올려 보세요.','왼쪽 또는 오른쪽 수문을 눌러 한쪽만 닫아요.','한쪽 물결이 사라지자 나머지 물결이 부표를 다시 흔들어요.','25%']
+'use strict'
+window.startWater=function(root,stage,api){
+  const {levels,strength,solve,win}=window.tides
+  const TAU=Math.PI*2, letters='ABC', names=['등대 점화','고요한 만','출렁이는 다리','두 개의 신호','쌍둥이 등대','세 부표의 수수께끼']
+  const goals=[
+    '파장을 조절해 A에 강한 물결을 보내세요.',
+    '문 간격을 바꿔 A의 진동을 줄이세요.',
+    '너무 세지도 약하지도 않게, 금빛 구간에 맞추세요.',
+    '한쪽은 강하게, 다른 쪽은 약하게 만드세요.',
+    '두 부표를 동시에 밝히세요.',
+    '세 부표의 목표를 한 번에 맞추세요.'
   ]
-  let round=0, hinted=false, usedHint=false, clear=false, finished=false, attempts=0, low=0
-  let x=0, intensity=0, phase=0, time=0, pulse=-10, previous=0, raf, dirty=true
-  let W,H,cx,gy,by,unit,buoyScale,pixels,cs,sn,alpha,disposed=false
-  api.help('수문 버튼이나 A·D로 문을 여닫으세요. 두 번째 임무에서는 부표를 끌거나 ← → 키로 움직이세요. 목표 세기에 맞으면 신호 확인 또는 스페이스바를 누르세요. 세기는 시간 평균값으로, 두 물결이 가장 강하게 겹칠 때가 100%예요. 물결이 멀어져도 진폭이 일정하다고 가정했어요. 힌트 없이 세 신호를 한 번씩에 맞히면 별 세 개를 얻어요.')
-
-  function message(text) {
-    $('.wt-copy div').textContent = text
+  const lessons=[
+    '두 물결이 같은 방향으로 움직이면 진동이 커져요.',
+    '마루와 골이 만나면 물결이 서로 약해져요.',
+    '두 물결이 조금 어긋나면 중간 세기도 만들 수 있어요.',
+    '같은 파장이라도 위치에 따라 두 경로의 길이 차이가 달라요.',
+    '경로 차이가 파장의 정수 배에 가까운 곳은 밝아져요.',
+    '같은 두 문에서 보낸 물결이 위치마다 다른 세기를 만들었어요!'
+  ]
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+  const meter=(key,label,keys,min,max)=>'<label class="wt-dial"><span>'+label+' <kbd>'+keys+'</kbd><output></output></span><input type="range" name="'+key+'" aria-label="'+label+'" min="'+min+'" max="'+max+'" step="1"></label>'
+  root.innerHTML='<section class="wt">'+
+    '<div class="wt-head"><b class="wt-num"></b><div class="wt-copy"><strong></strong><div role="status"></div></div><div class="wt-actions"><button class="wt-lab">자유 실험</button><button class="wt-hint">힌트</button></div></div>'+
+    '<div class="wt-sea"><canvas aria-label="두 문에서 퍼져 나오는 물결과 목표 부표"></canvas>'+
+    '<div class="wt-targets"></div><div class="wt-labels"></div><div class="wt-legend">마루 <i></i> 골 <i></i></div>'+
+    '<div class="wt-score"></div><button class="wt-gate left"></button><button class="wt-gate right"></button></div>'+
+    '<div class="wt-dock">'+meter('wave','파장','← →',8,32)+meter('gap','두 문 간격','A D',24,80)+
+    '<button class="wt-scan"></button></div></section>'
+  const $=s=>root.querySelector(s),tank=$('.wt'),sea=$('.wt-sea'),canvas=$('canvas'),c=canvas.getContext('2d')
+  const wave=$('[name=wave]'),gap=$('[name=gap]'),scan=$('.wt-scan'),hint=$('.wt-hint'),lab=$('.wt-lab')
+  const gates=[$('.left'),$('.right')],beacon=new Image(),gun=new Image()
+  beacon.src='art/water-buoy.webp';gun.src='art/water-cannon.webp'
+  const field=document.createElement('canvas'),fctx=field.getContext('2d')
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const controller=new AbortController()
+  const on=(el,event,fn)=>el.addEventListener(event,fn,{signal:controller.signal})
+  let round=0,level,points=[],values=[],open=[true,true],free=false,saved,clear=false,hints=0,assisted=false
+  let failed=0,shots=0,streak=0,best=0,lit=0,flight=null,celebrate=-10,finished=false
+  let phase=0,time=0,last=0,raf,dirty=true,pointer=null
+  let w,h,cx,unit,gy,size,cs,sn,pixels,alpha,gateX,k
+  const text=s=>$('.wt-copy div').textContent=s
+  const waiting=()=>api.paused()||finished||flight!==null
+  const meets=(t,v)=>v>=t.min&&v<=t.max
+  const goal=t=>t.min===0?t.max+'% 이하':t.max===100?t.min+'% 이상':t.min+'~'+t.max+'%'
+  const percent=i=>letters[i]+' '+values[i]+'%'
+  api.help('← →로 파장을, A와 D로 두 문 사이 간격을 바꿔요. 화면의 막대도 사용할 수 있어요. Shift를 함께 누르면 4 m씩 바뀌어요.\n\n각 부표의 흰 표시가 금빛 범위에 들어오면 물대포를 발사하세요. 스페이스바로도 쏠 수 있어요. 세기는 두 물결이 가장 강하게 겹칠 때를 100%로 잡은 시간 평균값이에요.\n\n힌트 없이 완주하고 실패가 3회 이하면 별 3개예요. 자유 실험에서는 부표를 끌고 문을 여닫아 볼 수 있어요.')
+  function start(){
+    level=levels[round]
+    clear=false;hints=0;celebrate=-10
+    wave.value=level.wave;gap.value=level.gap
+    points=level.targets
+    layout()
+  }
+  function layout(){
+    tank.dataset.round=round+1
+    tank.classList.toggle('wt-free',free)
+    $('.wt-num').textContent=free?'LAB':(round+1)+' / '+levels.length
+    $('.wt-targets').innerHTML=points.map((t,i)=>'<div class="wt-card"><div><b>'+letters[i]+'</b><strong></strong><small>'+(free?'세기':goal(t))+'</small></div><div class="wt-track"><i style="left:'+t.min+'%;width:'+(t.max-t.min)+'%"></i><em></em></div></div>').join('')
+    $('.wt-labels').innerHTML=points.map((t,i)=>'<span>'+letters[i]+'</span>').join('')
+    lab.textContent=free?'미션 복귀':'자유 실험'
+    hint.hidden=free
+    gates.forEach(el=>el.hidden=!free)
+    controls();measure();prompt();place()
+  }
+  function controls(){
+    tank.dataset.cleared=String(clear)
+    const busy=flight!==null
+    for(const el of [wave,gap]){
+      const locked=!free&&level.lock===el.name
+      el.disabled=busy||clear||locked
+      el.parentElement.classList.toggle('wt-locked',locked)
+      el.previousElementSibling.querySelector('kbd').textContent=locked?'고정':el===wave?'← →':'A D'
+    }
+    gates.forEach((el,i)=>{
+      el.disabled=busy
+      el.textContent=(i?'오른쪽':'왼쪽')+(open[i]?' 열림':' 닫힘')
+      el.setAttribute('aria-pressed',String(open[i]))
+    })
+    scan.disabled=busy||!open.some(Boolean);hint.disabled=busy||clear||hints>=2;lab.disabled=busy||clear
+    hint.textContent=hints===0?'힌트':hints===1?'추가 힌트':'힌트 켬'
+    scan.textContent=busy?'물결 전달 중':clear?(round===levels.length-1?'미션 완료':'다음 단계 →'):'물대포 발사'
+    $('.wt-score').textContent='발사 '+shots+'회'+(streak?' · '+streak+'연속 성공':'')
+    $('.wt-copy strong').textContent=free?'물결 실험실':(clear?'성공!　':'')+names[round]
+  }
+  function prompt(){
+    if(free){
+      text(open.every(Boolean)?'부표를 옮기거나 한쪽 문을 닫아 세기를 비교하세요.':open.some(Boolean)?'문 하나만 열면 어디서나 세기가 25%예요.':'두 문이 닫혔어요. 문을 열어 물결을 보내세요.')
+      return
+    }
+    if(clear){text(lessons[round]);return}
+    if(!hints){text(goals[round]);return}
+    const next=solve(level,+wave.value,+gap.value)
+    const parts=[]
+    for(const [el,label] of [[wave,'파장'],[gap,'간격']]){
+      const value=next[el.name]
+      if(+el.value===value)continue
+      parts.push(label+' '+(hints===2?value+' m':value>+el.value?'늘리기':'줄이기'))
+    }
+    text(parts.length?'가까운 해법　'+parts.join(' · '):'모든 부표가 목표 범위에 들어왔어요. 발사하세요!')
   }
   function measure(){
-    const [a,b]=active.map(Number)
-    const delta = k*(distance(x,-1)-distance(x,1))
-    intensity=(a+b+2*a*b*Math.cos(delta))/4
-    const pct=Math.round(intensity*100)
-    $('.wt-meter b').textContent = pct+'%'
-    $('.wt-scale i').style.width = pct+'%'
-    const ok = round===0 ? pct>=90 : round===1 ? a+b===2&&pct<=5 : a+b===1
-    scan.classList.toggle('wt-ready',ok)
-    $('.wt-meter').classList.toggle('wt-ready',ok)
-    track.setAttribute('aria-valuetext','부표 위치 '+track.value+', 세기 '+pct+'%')
-    return ok
-  }
-  function display(){
-    const data=rounds[round]
-    $('.wt-num').textContent=(round+1)+' / 3'
-    $('.wt-copy strong').textContent=clear?'신호 수신 성공!':data[0]
-    message(clear ? data[3] : data[hinted?2:1])
-    $('.wt-meter small').textContent='목표 '+data[4]
-    $('.wt-scale em').style.left=[90,5,25][round]+'%'
-    hint.disabled=clear||hinted
-    hint.textContent=hinted?'힌트 켬':'힌트'
-    track.disabled=clear||round!==1
-    scan.textContent=clear?(round===2?'미션 완료':'다음 임무'):'신호 확인'
-    gates.forEach((el,i)=>{
-      el.innerHTML='<span>'+(i?'오른쪽':'왼쪽')+' 문</span><b>'+(active[i]?'열림':'닫힘')+'</b>'
-      el.setAttribute('aria-pressed',active[i])
-      el.disabled=clear
+    gateX=+gap.value/2;k=TAU/+wave.value
+    for(const el of [wave,gap]){
+      el.style.setProperty('--fill',100*(el.value-el.min)/(el.max-el.min)+'%')
+      el.previousElementSibling.querySelector('output').textContent=el.value+' m'
+    }
+    values=points.map(t=>open[0]&&open[1]?Math.round(strength(t.x,t.y,+wave.value,+gap.value)):open.some(Boolean)?25:0)
+    lit=0
+    points.forEach((t,i)=>{
+      const card=$('.wt-targets').children[i],v=values[i],pass=!free&&meets(t,v)
+      if(pass)lit++
+      card.querySelector('strong').textContent=v+'%'
+      card.querySelector('em').style.left=v+'%'
+      card.classList.toggle('matched',pass)
+      $('.wt-labels').children[i].classList.toggle('matched',pass)
     })
-    measure()
+    scan.classList.toggle('wt-ready',clear||(free?open.some(Boolean):lit===points.length))
     dirty=true
   }
-  function toggle(i){
-    if(clear||finished||api.paused()) return
-    active[i]=!active[i]
-    display()
-    api.sound('click')
+  function tune(){
+    if(waiting()||clear)return
+    measure();prompt();place()
   }
-  gates.forEach((el,i)=>el.onclick=()=>toggle(i))
-  sea.onclick=e=>{
-    if(e.target!==sea||Math.abs(e.offsetY-gy)>20)return
-    if(Math.abs(Math.abs(e.offsetX-cx)-gateX*unit)<Math.max(24,unit*4))toggle(Number(e.offsetX>cx))
+  for(const el of [wave,gap])on(el,'input',tune)
+  on(hint,'click',()=>{
+    if(waiting()||clear||free)return
+    hints++;assisted=true;controls();prompt();api.sound('click')
+  })
+  on(lab,'click',()=>{
+    if(waiting()||clear)return
+    free=!free
+    if(free){
+      saved=[wave.value,gap.value]
+      points=[{x:0,y:38,min:0,max:100}]
+    }else{
+      points=level.targets;[wave.value,gap.value]=saved;open=[true,true]
+    }
+    layout()
+  })
+  gates.forEach((el,i)=>on(el,'click',()=>{
+    if(!free||waiting())return
+    open[i]=!open[i];controls();tune()
+  }))
+  function drag(e){
+    if(!free||waiting())return
+    const r=canvas.getBoundingClientRect()
+    points[0].x=clamp((e.clientX-r.left-cx)/unit,-45,45)
+    points[0].y=clamp((gy-e.clientY+r.top)/unit,23,46)
+    measure();place()
   }
-  hint.onclick=()=>{
-    if(clear||finished||api.paused())return
-    hinted=usedHint=true
-    display()
-    api.sound('click')
-  }
-  track.oninput=()=>{
-    if(track.disabled||api.paused())return
-    x=Number(track.value)*span/100
-    measure()
-    message(rounds[round][hinted?2:1])
-  }
-  scan.onclick=()=>{
-    if(finished||api.paused())return
+  on(canvas,'pointerdown',e=>{
+    if(!free||waiting())return
+    pointer=e.pointerId;canvas.setPointerCapture(pointer);drag(e)
+  })
+  on(canvas,'pointermove',e=>{if(e.pointerId===pointer)drag(e)})
+  on(canvas,'lostpointercapture',()=>{pointer=null})
+  function fire(){
+    if(waiting()||scan.disabled)return
     if(clear){
-      if(round===2){
+      if(round===levels.length-1){
         finished=true
-        api.done(1+Number(!usedHint)+Number(attempts===0),'부표를 옮겨 물결 세기를 100%에서 '+low+'%로 낮췄어요. 같은 자리에서 문 하나를 닫자 25%로 올라갔어요!')
-        return
-      }
-      round++
-      clear=hinted=false
-      display()
-      api.sound('click')
+        api.done(1+Number(!assisted)+Number(failed<=3),'6단계 성공 · 총 '+shots+'발 · 최고 '+best+'연속 성공')
+      }else{round++;start();api.sound('click')}
       return
     }
-    if(!measure()){
-      attempts++
-      message(round===1&&(!active[0]||!active[1])?'상쇄 간섭을 보려면 두 문이 모두 열려 있어야 해요.':
-        ['세기가 약해요. 문을 더 열어 보세요.','아직 많이 흔들려요. 부표를 조금씩 옮겨 보세요.','문 하나만 열어 물결을 보내 보세요.'][round])
-      api.sound('miss')
-      return
-    }
-    if(round===1)low=Math.round(intensity*100)
-    clear=true
-    pulse=time
-    display()
-    api.sound('hit')
+    if(!free)shots++
+    flight=0;controls();api.sound('shot')
+    text('물결이 부표에 도착하고 있어요.')
   }
-  function key(e){
-    if(api.paused()||finished||e.altKey||e.ctrlKey||e.metaKey)return
-    if(['KeyA','KeyD','Space'].includes(e.code)){
-      e.preventDefault()
-      if(e.repeat)return
-      if(e.code==='Space')scan.click()
-      else toggle(Number(e.code==='KeyD'))
-    }else if(!track.disabled&&['ArrowLeft','ArrowRight'].includes(e.code)){
-      e.preventDefault()
-      track.value=Number(track.value)+(e.code==='ArrowLeft'?-1:1)
-      track.oninput()
+  function land(){
+    flight=null
+    if(free){text('측정한 세기 '+values[0]+'% · '+(open.every(Boolean)?'부표를 움직여 무늬를 살펴보세요.':'문 하나만 열면 어디서나 25%예요.'))}
+    else if(win(level,+wave.value,+gap.value)){
+      clear=true;celebrate=time;streak++;best=Math.max(best,streak)
+      prompt();api.sound('hit')
+    }else{
+      streak=0;failed++
+      const wrong=points.map((t,i)=>meets(t,values[i])?'':percent(i)+(values[i]<t.min?' ↑':' ↓')).filter(Boolean)
+      text('다시 조절해 보세요　'+wrong.join(' · '));api.sound('miss')
     }
+    controls();measure()
   }
-  window.addEventListener('keydown',key)
-
-  // Cache spatial phasors. Only the common time component changes each frame.
-  function resize(){
-    W=sea.clientWidth; H=sea.clientHeight
-    if(!W||!H)return
-    const d=Math.min(devicePixelRatio||1,2)
-    canvas.width=W*d;canvas.height=H*d;ctx.setTransform(d,0,0,d,0,0)
-    cx=W/2;unit=Math.min(W/132,H/100);gy=Math.min(H*.78,H-47);by=gy-travel*unit
-    gates.forEach((el,i)=>{
-      el.style.left=cx+(i?1:-1)*gateX*unit+'px'
-      el.style.top=gy+7+'px'
+  on(scan,'click',fire)
+  on(window,'keydown',e=>{
+    if(waiting()||e.altKey||e.metaKey||e.ctrlKey)return
+    if(e.code==='Space'){e.preventDefault();if(!e.repeat)fire();return}
+    const pair={ArrowLeft:[wave,-1],ArrowRight:[wave,1],KeyA:[gap,-1],KeyD:[gap,1]}[e.code]
+    if(!pair)return
+    e.preventDefault()
+    const [el,sign]=pair
+    if(el.disabled)return
+    el.value=+el.value+sign*(e.shiftKey?4:1);tune()
+  })
+  function place(){
+    if(!w||!h)return
+    points.forEach((t,i)=>{
+      const el=$('.wt-labels').children[i]
+      el.style.left=cx+t.x*unit+'px'
+      el.style.top=gy-t.y*unit+size*.2+'px'
     })
-    buoyScale=Math.min(1.32,Math.max(.5,unit/4.2),by/136)
-    track.style.width=span*unit*2+32+'px'
-    track.style.top=by-41*buoyScale+'px'
-    track.style.height=141*buoyScale+'px'
-    $('.wt-source').hidden=H-gy<90
-    const scale=Math.min(1,Math.sqrt(180000/(W*H)))
-    field.width=Math.ceil(W*scale);field.height=Math.ceil(H*scale)
+  }
+  function resize(){
+    w=sea.clientWidth;h=sea.clientHeight
+    if(!w||!h)return
+    const d=Math.min(devicePixelRatio||1,2)
+    canvas.width=w*d;canvas.height=h*d;c.setTransform(d,0,0,d,0,0)
+    cx=w/2
+    const top=$('.wt-targets').offsetHeight+12,room=Math.max(1,h-top)
+    gy=h-room*.21;unit=Math.min(w/122,room/91)
+    size=Math.min(109,unit*21,room*.245)
+    const scale=Math.min(1,Math.sqrt(146000/(w*h)))
+    field.width=Math.ceil(w*scale);field.height=Math.ceil(h*scale)
     pixels=fctx.createImageData(field.width,field.height)
     cs=new Float32Array(field.width*field.height)
-    sn=new Float32Array(cs.length)
-    alpha=new Float32Array(cs.length)
-    dirty=true
+    sn=new Float32Array(cs.length);alpha=new Float32Array(cs.length)
+    dirty=true;place()
   }
+  // Cache the two complex amplitudes. Updating the wave phase only needs two
+  // multiplications per pixel; dragging a slider rebuilds at most once per frame.
   function bake(){
-    const w=field.width,h=field.height
-    for(let j=0,p=0;j<h;j++){
-      const dy=(gy-(j+.5)*H/h)/unit
-      for(let i=0;i<w;i++,p++){
-        const dx=((i+.5)*W/w-cx)/unit
-        const edge=Math.min(i,w-i)/w
-        // The lighthouse cliffs are outside the tank. Feather wave fronts at the shore.
-        alpha[p]=Math.min(1,Math.max(0,(edge-.12)/.14),Math.min(1,j/h*10)+.18)
+    const cols=field.width,rows=field.height
+    for(let j=0,p=0;j<rows;j++){
+      const dy=(gy-(j+.5)*h/rows)/unit
+      for(let i=0;i<cols;i++,p++){
+        const dx=((i+.5)*w/cols-cx)/unit
+        const edge=Math.min(i,cols-i)/cols
+        alpha[p]=clamp((edge-.07)/.12,0,1)*clamp(j/rows*7,.08,1)
         if(dy<0){
           cs[p]=Math.cos(k*dy);sn[p]=Math.sin(k*dy)
         }else{
-          const l=Math.hypot(dx+gateX,dy)*k,r=Math.hypot(dx-gateX,dy)*k
-          cs[p]=(active[0]?Math.cos(l):0)+(active[1]?Math.cos(r):0)
-          sn[p]=(active[0]?Math.sin(l):0)+(active[1]?Math.sin(r):0)
+          const a=dx+gateX,b=dx-gateX
+          const l=Math.sqrt(a*a+dy*dy)*k,r=Math.sqrt(b*b+dy*dy)*k
+          cs[p]=(open[0]?Math.cos(l):0)+(open[1]?Math.cos(r):0)
+          sn[p]=(open[0]?Math.sin(l):0)+(open[1]?Math.sin(r):0)
         }
       }
     }
     dirty=false
   }
-  const colors=Array.from({length:257},(_,j)=>{
-    const v=(j-128)/128
-    return v<0 ? [1,8,49,225*(-v)**.8] :
-      [30+190*v**3,209+46*v,255,255*v**1.32]
+  const palette=Array.from({length:257},(_,i)=>{
+    const v=(i-128)/128
+    return v<0?[0,7,38,215*(-v)**.8]:[30+190*v**3,209+46*v,255,255*v**1.35]
   })
-  function surface(){
+  function water(){
     if(dirty)bake()
-    const a=Math.cos(phase)*64,b=Math.sin(phase)*64,data=pixels.data
+    const a=64*Math.cos(phase),b=64*Math.sin(phase),data=pixels.data
     for(let i=0,j=0;i<cs.length;i++,j+=4){
-      const rgb=colors[Math.round(128+cs[i]*a+sn[i]*b)]
-      data[j]=rgb[0];data[j+1]=rgb[1];data[j+2]=rgb[2];data[j+3]=rgb[3]*alpha[i]
+      const rgba=palette[Math.round(128+cs[i]*a+sn[i]*b)]
+      data[j]=rgba[0];data[j+1]=rgba[1];data[j+2]=rgba[2];data[j+3]=rgba[3]*alpha[i]
     }
     fctx.putImageData(pixels,0,0)
-    ctx.clearRect(0,0,W,H)
-    ctx.drawImage(field,0,0,W,H)
-    for(let i=0;i<80;i++){
-      ctx.fillStyle='rgba(189,250,255,'+(.18+.15*Math.cos(i*19+time*3))+')'
-      ctx.fillRect((i*113.19)%W,(i*49.4+Math.sin(i+time)*2+H)%H,i%3+1,1.5)
-    }
+    c.clearRect(0,0,w,h);c.drawImage(field,0,0,w,h)
   }
-  function circle(x,y,r,fill,stroke,width=1){
-    ctx.beginPath();ctx.arc(x,y,r,0,TAU)
-    if(fill){ctx.fillStyle=fill;ctx.fill()}
-    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()}
+  function circle(x,y,r,color,line=0){
+    c.beginPath();c.arc(x,y,r,0,TAU)
+    if(line){c.strokeStyle=color;c.lineWidth=line;c.stroke()}else{c.fillStyle=color;c.fill()}
   }
   function apparatus(){
-    const g=gateX*unit,half=Math.max(8,unit*3.7)
-    const wall=ctx.createLinearGradient(0,gy-8,0,gy+8)
-    ;['#fff1ac','#cf822d','#754315','#11344b','#092039','#bb782b','#ffdd7c','#66370e','#031936'].forEach((c,i)=>wall.addColorStop(i/8,c))
-    ctx.fillStyle=wall
-    // Leave clear gaps showing the continuous surface through opened gates.
-    const bank=W*.072
-    ctx.fillRect(bank,gy-8,cx-g-half-bank,16)
-    ctx.fillRect(cx-g+half,gy-8,2*(g-half),16)
-    ctx.fillRect(cx+g+half,gy-8,cx-g-half-bank,16)
-    for(let i=bank+18;i<W-bank;i+=36)if(Math.abs(Math.abs(i-cx)-g)>half+3)circle(i,gy-1,1.7,'#ffe49b')
-    for(const anchor of [bank,W-bank]){
-      circle(anchor,gy,11,'#0b3246','#f4ae44',3)
-      circle(anchor,gy,5,'#aaf9ff','#168ab0',2)
+    const g=gateX*unit,half=Math.max(4,unit*3.3),bank=.068*w
+    const thick=clamp(unit*1.55,3,9)
+    const wall=c.createLinearGradient(0,gy-thick,0,gy+thick)
+    ;['#fff1ac','#cf822d','#754315','#11344b','#092039','#bb782b','#ffdd7c','#66370e','#031936'].forEach((v,i)=>wall.addColorStop(i/8,v))
+    for(const [a,b] of [[bank,cx-g-half],[cx-g+half,cx+g-half],[cx+g+half,w-bank]]){
+      c.fillStyle=wall
+      c.fillRect(a,gy-thick,b-a,2*thick)
+      for(let x=a+16;x<b-4;x+=38)circle(x,gy-1,1.5,'#ffe49b')
     }
-    gates.forEach((el,i)=>{
-      const mid=cx+(i?g:-g)
-      if(!active[i]){
-        ctx.fillStyle='#132441';ctx.fillRect(mid-half,gy-8,2*half,16)
-        ctx.save();ctx.beginPath();ctx.rect(mid-half,gy-8,2*half,16);ctx.clip()
-        for(let x=mid-half-10;x<mid+half+8;x+=9){
-          ctx.strokeStyle='#ff9c5a';ctx.lineWidth=4
-          ctx.beginPath();ctx.moveTo(x,gy+8);ctx.lineTo(x+10,gy-8);ctx.stroke()
-        }
-        ctx.restore()
-      }
-      ctx.save()
-      ctx.shadowColor=ctx.fillStyle=active[i]?'#5bffea':'#ff9665';ctx.shadowBlur=12
-      for(const d of [-1,1])ctx.fillRect(mid+d*half-2,gy-11,4,22)
-      ctx.restore()
-    })
-    const bx=cx+x*unit
-    if(hinted){
-      ctx.save();ctx.setLineDash([4,5])
-      for(const d of [-1,1]){
-        ctx.strokeStyle='#ccf9ffa8';ctx.lineWidth=1.5
-        ctx.beginPath();ctx.moveTo(cx+d*g,gy-9);ctx.lineTo(bx,by);ctx.stroke()
-        // The second quiet zone stays visible beside the buoy even on small screens.
-        if(round===1)circle(cx+d*span*.64*unit,by,14,'#ffdc4444','#ffe985',2)
-      }
-      ctx.restore()
+    for(const x of [bank,w-bank]){
+      circle(x,gy,thick+3,'#0b3246');circle(x,gy,thick+3,'#ffbf55',2);circle(x,gy,thick*.6,'#9cffff')
     }
-    if(round===1&&!clear){
-      const r=span*unit
-      ctx.fillStyle='#d6fcff9e';ctx.fillRect(cx-r,by-1,r*2,2)
-      for(const d of [-1,1]){
-        const end=cx+d*r
-        ctx.strokeStyle='#ecffff';ctx.lineWidth=3
-        ctx.beginPath();ctx.moveTo(end-d*8,by-7);ctx.lineTo(end,by);ctx.lineTo(end-d*8,by+7);ctx.stroke()
-      }
-    }
-    const height=((active[0]?Math.cos(distance(x,-1)*k-phase):0)+(active[1]?Math.cos(distance(x,1)*k-phase):0))/2
-    const s=buoyScale
-    ctx.save();ctx.translate(bx,by);ctx.scale(s,s)
+    const gunSize=Math.min(144,(h-gy)*1.05,w*.24)
+    const y=h-gunSize*.77
     for(let i=0;i<2;i++){
-      const p=(time*.65+i*.5)%1
-      ctx.strokeStyle='rgba(205,255,255,'+(.7*(1-p))+')';ctx.lineWidth=2
-      ctx.beginPath();ctx.ellipse(0,8,38+p*34,15+p*13,0,0,TAU);ctx.stroke()
-    }
-    ctx.translate(0,-height*11);ctx.rotate(height*.11)
-    if(beacon.naturalWidth){
-      ctx.drawImage(beacon,-52,-108,104,130)
-      const glow=ctx.createRadialGradient(0,-75,0,0,-75,55)
-      glow.addColorStop(0,'#fffde1')
-      glow.addColorStop(.19,'#fffdb8')
-      glow.addColorStop(.37,'#ffc533b5')
-      glow.addColorStop(1,'#ffa60000')
-      ctx.globalAlpha=Math.sqrt(intensity)*(.94+.06*Math.sin(time*5))
-      ctx.globalCompositeOperation='lighter'
-      ctx.fillStyle=glow;ctx.fillRect(-55,-130,110,110)
-    }
-    ctx.restore()
-    const age=time-pulse
-    if(age<1&&!reduced){
-      for(let i=0;i<24;i++){
-        const a=TAU*i/24,r=(26+age*(58+i%4*20))*s
-        circle(bx+r*Math.cos(a),by+r*Math.sin(a),3*(1-age),'#ffe16d')
+      const x=cx+(i?g:-g)
+      if(!open[i]){c.fillStyle='#b7522b';c.fillRect(x-half,gy-thick,half*2,thick*2)}
+      c.save();c.shadowBlur=10;c.fillStyle=c.shadowColor=open[i]?'#6cffff':'#ffbb86'
+      for(const sign of [-1,1])c.fillRect(x+sign*half-2,gy-thick-3,4,2*thick+6)
+      c.restore()
+      if(flight!==null&&open[i]){
+        const f=Math.min(1,flight/.2)
+        c.save();c.beginPath();c.rect(bank,0,w-2*bank,gy);c.clip()
+        const r=(flight-.18)*102*unit
+        for(let j=0;j<2;j++)if(r>j*unit*4){
+          circle(x,gy,r-j*unit*4,j?'#aaffff64':'#fffbe2c9',j?1.5:2)
+        }
+        c.restore()
+        for(let j=0;j<18;j++){
+          const v=(f+j*.057+flight*4)%1
+          if(v<=f)circle(cx+(x-cx)*v,y+(gy-y)*v+Math.sin(j*21+time*4)*2,1+j%3,'#a5fbffba')
+        }
       }
     }
+    if(gun.naturalWidth)c.drawImage(gun,cx-gunSize*.675,y+(flight===null?0:4*Math.sin(flight*26)),gunSize*1.35,gunSize)
+    if(hints&&!free){
+      c.save();c.setLineDash([5,6]);c.lineWidth=1.5;c.strokeStyle='#eafffeba'
+      for(const p of points)for(const side of [-1,1]){
+        c.beginPath();c.moveTo(cx+side*g,gy);c.lineTo(cx+p.x*unit,gy-p.y*unit);c.stroke()
+      }
+      c.restore()
+    }
+  }
+  function buoy(t,i){
+    const bx=cx+t.x*unit,by=gy-t.y*unit
+    const shift=open.reduce((v,enabled,j)=>v+(enabled?Math.cos(k*Math.hypot(t.x+(j?-gateX:gateX),t.y)-phase):0),0)/2
+    const s=size/130
+    const age=time-celebrate
+    c.save();c.translate(bx,by);c.scale(s,s)
+    const ok=meets(t,values[i])&&!free
+    for(let j=0;j<2;j++){
+      const p=(time*.68+j*.5)%1
+      c.strokeStyle='rgba('+(ok?'109,255,205,':'211,243,255,')+.79*(1-p)+')'
+      c.lineWidth=2.5;c.beginPath();c.ellipse(0,6,40+p*35,14+p*12,0,0,TAU);c.stroke()
+    }
+    if(age<1&&!reduced)for(let j=0;j<28;j++){
+      const a=TAU*j/28,r=age*(65+j%5*17)
+      circle(r*Math.cos(a),r*Math.sin(a)-50,4*(1-age),'#ffed89')
+    }
+    c.translate(0,-shift*9);c.rotate(shift*.1)
+    if(beacon.naturalWidth)c.drawImage(beacon,-52,-110,104,130)
+    const glow=c.createRadialGradient(0,-75,0,0,-75,59)
+    glow.addColorStop(0,'#fffde1');glow.addColorStop(.2,'#fffdab');glow.addColorStop(.5,'#ffa229b8');glow.addColorStop(1,'#ffaa0000')
+    c.globalCompositeOperation='lighter';c.globalAlpha=Math.sqrt(values[i]/100)
+    c.fillStyle=glow;c.fillRect(-60,-135,120,120)
+    c.restore()
   }
   function frame(now){
-    if(disposed)return
+    if(finished)return
     raf=requestAnimationFrame(frame)
-    const dt=Math.min(.08,(now-previous)/1000)
-    if(api.paused()){previous=now;return}
-    if(now-previous<30||!W||!H)return
-    previous=now
-    time+=dt*(reduced ? .35 : 1)
-    phase=TAU*time*.72
-    surface()
-    apparatus()
+    if(api.paused()||!w||!h){last=now;return}
+    if(now-last<31)return
+    const dt=Math.min(.12,(now-last)/1000)
+    last=now;time+=dt
+    phase=(phase+dt*k*(reduced?3:15))%TAU
+    if(flight!==null){
+      flight+=dt
+      if(flight>=1.16)land()
+    }
+    water();apparatus();points.forEach(buoy)
   }
-  const observer=new ResizeObserver(resize)
-  observer.observe(sea)
-  resize()
-  display()
+  start();resize()
+  const observer=new ResizeObserver(resize);observer.observe(sea)
   raf=requestAnimationFrame(frame)
-  return ()=>{
-    disposed=true
-    cancelAnimationFrame(raf)
-    observer.disconnect()
-    window.removeEventListener('keydown',key)
-    tank.remove()
-  }
+  return ()=>{finished=true;cancelAnimationFrame(raf);observer.disconnect();controller.abort()}
 }

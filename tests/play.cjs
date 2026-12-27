@@ -73,7 +73,67 @@ function cannon(page){
   }
   return {game,state,ready,fire,slider,set,shoot,verifyPause,target}
 }
-module.exports={cannon}
+// The solver picks values, but every shot and round transition uses the UI.
+function water(page){
+  const {levels,solve,win}=require('../public/tides.js')
+  const game=page.locator('.wt')
+  const scan=game.locator('.wt-scan')
+  const hint=game.locator('.wt-hint')
+  const slider=name=>game.locator('input[name="'+name+'"]')
+  const value=async name=>Number(await slider(name).inputValue())
+  const cleared=async()=>await game.getAttribute('data-cleared')==='true'
+  const ready=()=>game.locator('.wt-scan:enabled').waitFor()
+  const startRound=async n=>{
+    await page.locator('.wt[data-round="'+n+'"]').waitFor()
+    await ready()
+    assert.equal(await cleared(),false,'Stale success at round '+n)
+    assert.equal(await slider('wave').isDisabled(),n===2,'Wave lock at round '+n)
+    assert.equal(await slider('gap').isDisabled(),n===1,'Gap lock at round '+n)
+  }
+  async function align(n){
+    const level=levels[n-1]
+    const target=solve(level,await value('wave'),await value('gap'))
+    assert.ok(target&&win(level,target.wave,target.gap),'No solution at round '+n)
+    for(const name of ['wave','gap']){
+      const el=slider(name)
+      if(await el.isEnabled())await el.fill(String(target[name]))
+      assert.equal(await value(name),target[name],name+' at round '+n)
+    }
+    console.log('Water',n,'wave',target.wave,'gap',target.gap)
+  }
+  async function keys(name,up,down,locked=false){
+    const before=await value(name)
+    const grow=before<Number(await slider(name).getAttribute('max'))
+    await page.keyboard.press(grow?up:down)
+    assert.equal(await value(name),before+(locked?0:grow?1:-1),name+' keyboard control')
+    await page.keyboard.press(grow?down:up)
+    assert.equal(await value(name),before,name+' reverse key')
+  }
+  async function verifyMiss(){
+    assert.equal(win(levels[0],await value('wave'),await value('gap')),false)
+    await page.keyboard.press('Space')
+    await game.locator('.wt-scan:disabled').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('dialog[open]').waitFor()
+    await page.waitForTimeout(1500)
+    assert.ok(await scan.isDisabled(),'Shot finished while paused')
+    await page.locator('dialog [data-act=close]').last().click()
+    await ready()
+    assert.equal(await cleared(),false,'Miss incorrectly counted as success')
+    assert.equal(await game.getAttribute('data-round'),'1')
+  }
+  async function hit(touch=false){
+    if(touch)await scan.tap()
+    else await scan.click()
+    await game.locator('.wt-scan:disabled').waitFor()
+    await ready()
+    assert.ok(await cleared(),'Shot should have cleared round '+await game.getAttribute('data-round'))
+    if(touch)await scan.tap()
+    else await scan.click()
+  }
+  return {game,scan,hint,slider,value,keys,startRound,align,verifyMiss,hit}
+}
+module.exports={cannon,water}
 
 if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
@@ -89,14 +149,13 @@ if(require.main===module)(async()=>{
   }
   const act=id=>p.locator('[data-act="'+id+'"]').last().click()
   const q=id=>p.locator('[data-qa="'+id+'"]').click()
-  const press=code=>p.keyboard.press(code)
   const next=async n=>{
     await p.locator('dialog.a-complete[open]').waitFor()
     await snap('won'+(n-1))
     await act('s'+n)
   }
   try{
-    await p.goto(url)
+    await p.goto(url,{waitUntil:'domcontentloaded',timeout:60000})
     await p.evaluate(()=>document.fonts.ready)
     await snap('home')
     await act('audio')
@@ -156,17 +215,27 @@ if(require.main===module)(async()=>{
     }
     assert.ok(moved,'A campaign target must move')
     await next(2)
-    await snap('water')
-    await press('KeyD')
-    await press('Space')
-    await press('Space')
-    for(let i=0;i<20;i++)await press('ArrowRight')
-    await snap('buoy')
-    await press('Space')
-    await press('Space')
-    await press('KeyA')
-    await press('Space')
-    await press('Space')
+    const tides=water(p)
+    for(let round=1;round<=6;round++){
+      await tides.startRound(round)
+      if(round===1){
+        await snap('water')
+        await tides.keys('wave','ArrowRight','ArrowLeft')
+        await tides.keys('gap','KeyD','KeyA',true)
+        await tides.verifyMiss()
+        await snap('water-miss')
+        await tides.hint.click()
+        await snap('water-hint')
+      }else if(round===2){
+        await tides.keys('wave','ArrowRight','ArrowLeft',true)
+        await tides.keys('gap','KeyD','KeyA')
+      }
+      await tides.align(round)
+      if(round===3)await snap('buoy')
+      if(round===4)await snap('dual')
+      if(round===6)await snap('triple')
+      await tides.hit()
+    }
     await next(3)
     await snap('quantum')
     await q('first')

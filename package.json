@@ -3,7 +3,8 @@
   "private": true,
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node --test tests/q.test.cjs tests/ballistics.test.cjs && node tests/play.cjs",
+    "test": "node --test tests/q.test.cjs tests/ballistics.test.cjs tests/tides.test.cjs && node tests/play.cjs",
+    "test:water": "node tests/touch-water.cjs",
     "test:arcade": "node tests/arcade.cjs",
     "deploy": "wrangler deploy"
   },
