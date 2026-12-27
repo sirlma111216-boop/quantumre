@@ -7,6 +7,22 @@ const {bands}=require('./play.cjs')
 const link=new URL(process.env.BASE_URL||pathToFileURL(path.resolve('public/index.html')).href)
 link.searchParams.set('mission','3')
 
+async function checkRecovery(browser){
+  const p=await browser.newPage()
+  try{
+    const home=new URL(link)
+    home.searchParams.delete('mission')
+    // Simulate a cached page that lacks the new mission script.
+    await p.route('**/bands.js',route=>route.abort(),{times:1})
+    await p.goto(home.href,{waitUntil:'domcontentloaded',timeout:60000})
+    await p.locator('[data-act=map]').click()
+    await p.locator('[data-act=s3]').click()
+    await bands(p).startRound(1)
+    assert.equal(new URL(p.url()).searchParams.get('reloadBands'),'1')
+    console.log('Mission 3 recovered after a missing script')
+  }finally{await p.close()}
+}
+
 async function play(browser,width,height){
   const page=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true})
   page.setDefaultTimeout(25000)
@@ -90,6 +106,7 @@ async function play(browser,width,height){
 ;(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome'})
   try{
+    await checkRecovery(browser)
     await play(browser,390,844)
     await play(browser,844,390)
   }finally{await browser.close()}

@@ -115,6 +115,21 @@ function home() {
   }
 }
 function begin(n) {
+  // A page opened during deployment can have the previous index and a new
+  // mission menu. Fetch the whole game once before replacing the playfield.
+  if(n===3&&(!window.startBands||!window.fringes||!window.quanta)){
+    const url=new URL(location.href)
+    if(!url.searchParams.has('reloadBands')){
+      url.searchParams.set('mission','3')
+      url.searchParams.set('reloadBands','1')
+      location.replace(url.href)
+      return
+    }
+    home()
+    modal('어둠의 띠를 열 수 없어요','<p>게임 파일이 모두 로드되지 않았어요. 연결 상태를 확인하고 다시 열어 주세요.</p>'+
+      btn('reload','다시 열기','reset','a-gold'))
+    return
+  }
   reset(n)
   bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188'][n]+'.mp3'
   syncAudio()
@@ -168,6 +183,7 @@ function start() {
   if(!muted){voice.src='audio/0-1.mp3';play(voice)}
 }
 const actions = {
+  reload:()=>location.reload(),
   arcade:()=>modal('대포 챌린지','<p class="a-points">45초 · 최고 '+highScore().toLocaleString()+'점</p><div class="a-note">← →로 방향, ↑ ↓로 각도, A와 D로 세기를 조절하고 스페이스바로 발사하세요. 화면의 조절 막대도 사용할 수 있어요.<br><br>명중 100점, 정중앙은 50점 추가! 연속 명중 보너스는 최대 100점이에요. 실패하면 50점이 깎이고 콤보가 끊겨요. 6단계 이후에는 조건이 계속 바뀌어요.</div>'+btn('s7','도전 시작','play','a-gold')),
   home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
   help:()=>{
