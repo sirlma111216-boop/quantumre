@@ -47,25 +47,65 @@ window.startMatch=function(root,stage,api){
   const submit=get('.qm-submit'),next=get('.qm-next'),recall=get('.qm-best')
   const dials=Array.from(game.querySelectorAll('input'))
   const abort=new AbortController(),options={signal:abort.signal}
+  const run=stage===11?window.createChallengeRun():null
+  let hinted=false,delay=0,timerId,stamp
+  if(run){
+    game.classList.add('prism-run')
+    get('.qm-seals').remove()
+    get('.qm-merge').setAttribute('aria-pressed','true')
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)run.sync(performance.now(),false)},options)
+  }
+  function tick(t){
+    if(closed)return
+    const active=!api.paused()
+    run.sync(t,active)
+    if(active){
+      const s=run.state
+      const label=(Math.ceil(s.remaining*10)/10)+'초'
+      if(get('header strong').textContent!==label)get('header strong').textContent=label
+      game.classList.toggle('urgent',s.remaining<=10)
+      game.dataset.remaining=s.remaining.toFixed(2)
+      if(cleared)delay-=Math.max(0,Math.min(100,t-stamp))
+      if(!burst&&delay<=0){
+        if(!s.remaining){
+          closed=true
+          api.done(s.score,s.hits+'단계 복원 · 완전 일치 '+s.exact+'회\n최고 '+s.best+'콤보 · 실패 '+s.misses+'회 · 추가 시간 +'+s.bonusTime+'초')
+          return
+        }
+        if(cleared)start(round+1)
+      }
+    }
+    stamp=t
+    timerId=requestAnimationFrame(tick)
+  }
   let round,level,target,live,state,result,burst,best,cleared,tip,guide
-  let perfect=0,reveals=0,misses=0,merged=false,theory=true,closed=false
+  let perfect=0,reveals=0,misses=0,merged=!!run,theory=true,closed=false
   let w,h,frameId,last=performance.now()
   const idle=()=>!closed&&!api.paused()&&!burst&&!cleared
 
   function start(n){
     round=n
-    const pool=levels[n]
-    const choices=pool.map((v,i)=>i).filter(i=>i!==previous[n])
-    const id=choices[Math.floor(Math.random()*choices.length)]
-    previous[n]=id
-    level=pool[id]
+    let id
+    if(run){
+      level=window.prism.round(n+1)
+      hinted=false
+      id=n
+      game.dataset.target=JSON.stringify(level.target)
+    }else{
+      const pool=levels[n]
+      const choices=pool.map((v,i)=>i).filter(i=>i!==previous[n])
+      id=choices[Math.floor(Math.random()*choices.length)]
+      previous[n]=id
+      level=pool[id]
+    }
     state={...level.start}
     target=board(config(level.target))
     emit(target,2000)
     cleared=false;burst=best=tip=guide=null
     game.dataset.round=n+1
     game.dataset.variant=id
-    get('header strong').textContent=chapters[n][0]
+    if(run&&!run.state.started)get('header strong').textContent='60초'
+    if(!run)get('header strong').textContent=chapters[n][0]
     get('.qm-meter span').textContent='목표 '+level.need+'%'
     get('.qm-track b').style.left=level.need+'%'
     next.textContent=n===levels.length-1?'차원문 열기  ✦':'다음 무늬  →'
@@ -78,13 +118,13 @@ window.startMatch=function(root,stage,api){
     result=match(level,state)
     if(tip&&state[tip]===level.target[tip])tip=guide=null
     update(result.win?(result.percent===100?'완벽하게 겹쳤어!':'목표에 도달했어!')+' 복원 발사로 무늬를 새겨 봐.':
-      tip?tipText():chapters[round][1])
+      tip?tipText():chapters[Math.min(round,5)][1])
   }
   function adjust(name,value){
     if(!idle()||!level.active.includes(name))return
     const {min,max}=knobs[name]
     const n=Math.min(max,Math.max(min,value))
-    if(state[name]===n)return
+    if(state[name]===n||run&&!run.begin(performance.now()))return
     state[name]=n
     preview()
   }
@@ -98,11 +138,15 @@ window.startMatch=function(root,stage,api){
     game.dataset.percent=result.percent
     game.classList.toggle('qm-ready',result.win)
     game.style.setProperty('--light',cleared?1:result.win ? .78 : Math.pow(result.percent/100,5)*.6)
-    get('header small').textContent=(cleared?'복원 성공':'무늬 복원')+'  '+(round+1)+' / '+levels.length
+    if(run){
+      const {score,combo,hits,bonusTime}=run.state
+      Object.assign(game.dataset,{score,combo,hits,bonusTime})
+      get('header small').textContent=(round+1)+'단계 · '+digits(score)+'점'
+    }else get('header small').textContent=(cleared?'복원 성공':'무늬 복원')+'  '+(round+1)+' / '+levels.length
     game.querySelectorAll('.qm-seals i').forEach((s,i)=>{
       s.className=i<round||cleared&&i===round?'lit':i===round?'current':''
     })
-    info.textContent=message
+    info.textContent=run&&!run.state.started?'첫 조작부터 60초! 파장을 바꿔 두 곡선을 겹치고 복원 발사를 누르세요.':message
     get('.qm-meter strong').textContent=result.percent+'%'
     get('.qm-track i').style.width=result.percent+'%'
     for(const input of dials){
@@ -121,9 +165,13 @@ window.startMatch=function(root,stage,api){
     recall.disabled=locked||!best||level.active.every(k=>state[k]===best.state[k])
     hint.disabled=locked||result.win
     hint.textContent=tip&&!guide&&!result.win?'값 보기':guide&&!result.win?'힌트 닫기':'힌트'
-    test.hidden=submit.hidden=cleared
+    if(run){
+      get('.qm-memory span').textContent=run.state.combo+' 콤보'+(best?' · 최고 '+best.percent+'%':round<9?' · '+(Math.ceil((round+1)/3)*3)+'단계 +6초':'')
+      if(!tip&&!hinted)hint.textContent='힌트 ×½'
+    }
+    test.hidden=submit.hidden=cleared&&!run
     test.disabled=submit.disabled=locked
-    next.hidden=!cleared
+    next.hidden=!!run||!cleared
     count()
     paint()
   }
@@ -146,16 +194,20 @@ window.startMatch=function(root,stage,api){
     }[tip]
   }
   function clue(){
+    if(run){
+      if(!run.begin(performance.now()))return
+      hinted=true
+    }
     // First help the player choose a control. Only a second request shows its value.
-    if(guide){tip=guide=null;update(chapters[round][1]);return}
+    if(guide){tip=guide=null;update(chapters[Math.min(round,5)][1]);return}
     if(tip){guide=true;reveals++}
     else tip=level.active.find(k=>state[k]!==level.target[k])
     update(tipText())
   }
   function fire(n){
-    if(!idle())return
+    if(!idle()||run&&!run.begin(performance.now()))return
     live=board(config(state))
-    burst={age:0,n,duration:n===500?950:2050}
+    burst={age:0,n,duration:run?(n===500?480:900):(n===500?950:2050)}
     last=performance.now()
     frameId=requestAnimationFrame(animate)
     api.sound('shot')
@@ -166,6 +218,14 @@ window.startMatch=function(root,stage,api){
     burst=null
     if(!best||best.percent<result.percent)best={state:{...state},percent:result.percent}
     cleared=!trial&&result.win
+    if(run&&!trial){
+      const exact=result.percent===100
+      const {points,seconds}=run.settle(cleared,Number(exact),1,hinted)
+      api.sound(cleared?'hit':'miss')
+      if(cleared)delay=740
+      update(cleared?(exact?'완전 일치! ':'복원 성공! ')+'+'+points+'점'+(seconds?' · +6초':''):(points?'−30점 · ':'')+diagnosis())
+      return
+    }
     if(cleared){
       if(result.percent===100)perfect++
       api.sound('hit')
@@ -188,7 +248,7 @@ window.startMatch=function(root,stage,api){
     return '조금만 더! 겹쳐 보기로 봉우리의 높이와 위치를 비교해 봐.'
   }
   function advance(){
-    if(!cleared||api.paused()||closed)return
+    if(run||!cleared||api.paused()||closed)return
     if(round<levels.length-1){api.sound('click');start(round+1);return}
     const stars=reveals===0&&misses<=2&&perfect>=3?3:reveals<=2&&misses<=5?2:1
     api.done(stars,'무늬 6개 복원 · 완전 일치 '+perfect+'개 · 복원 실패 '+misses+'회 · 값 보기 '+reveals+'회')
@@ -227,7 +287,7 @@ window.startMatch=function(root,stage,api){
     }
     for(const [key,d] of Object.entries(knobs)){
       const i=d.keys.indexOf(e.code)
-      if(i!==-1){e.preventDefault();step(key,i===0?-1:1);return}
+      if(i!==-1){e.preventDefault();step(key,(i===0?-1:1)*(run&&e.shiftKey?5:1));return}
     }
   },options)
 
@@ -327,9 +387,12 @@ window.startMatch=function(root,stage,api){
   }
   const observer=new ResizeObserver(resize)
   observer.observe(canvas)
-  api.help('황금색 목표 무늬와 하늘색 내 무늬를 겹쳐 보세요. 이론선은 같은 눈금으로 그린 검출 확률이에요. 일치도는 두 확률분포가 겹치는 면적이에요. 점은 무작위로 찍혀도 같은 설정의 점수는 같아요.\n\n파장 ← → · 문 간격 A D · 관측 강도 Q E · 상대 위상 Z X. 관측 강도는 두 문에 똑같이 적용해요. 설정을 바꾸면 새 판에서 시작해요.\n\n시험 발사(F)로 500개를 모아 단서를 얻고 가장 잘 맞은 설정을 불러올 수 있어요. 목표 이상에서 복원 발사(스페이스바)로 2,000개를 모으세요. 마지막은 정확히 100%여야 해요.\n\n별 3개에 도전하려면 3개 이상을 완전히 맞추고 복원 실패를 2회 이내로 줄이세요. 힌트는 자유롭게 써도 돼요. 값을 직접 보면 최대 별 2개예요.')
+  if(run){
+    api.help('첫 조절·발사·힌트부터 60초예요. 황금색 목표와 하늘색 내 확률분포가 겹치는 면적이 일치도예요. 점은 매번 다르게 찍혀도 확률분포가 같으면 100%예요.\n\n파장 ← → · 문 간격 A D · 관측 강도 Q E · 위상 Z X. Shift와 함께 누르면 다섯 칸씩 움직여요. F로 시험하고 Space로 복원하세요. 시험 중에도 시간은 흘러요.\n\n복원 100점, 완전 일치 +50점, 연속 성공 시 20점씩 최대 100점 추가. 힌트를 쓰면 이번 단계 점수가 절반이 돼요. 실패하면 최대 30점을 잃고 콤보가 끊겨요. 3·6·9단계 통과 시 각각 6초를 받아요.')
+    timerId=requestAnimationFrame(tick)
+  }else api.help('황금색 목표 무늬와 하늘색 내 무늬를 겹쳐 보세요. 이론선은 같은 눈금으로 그린 검출 확률이에요. 일치도는 두 확률분포가 겹치는 면적이에요. 점은 무작위로 찍혀도 같은 설정의 점수는 같아요.\n\n파장 ← → · 문 간격 A D · 관측 강도 Q E · 상대 위상 Z X. 관측 강도는 두 문에 똑같이 적용해요. 설정을 바꾸면 새 판에서 시작해요.\n\n시험 발사(F)로 500개를 모아 단서를 얻고 가장 잘 맞은 설정을 불러올 수 있어요. 목표 이상에서 복원 발사(스페이스바)로 2,000개를 모으세요. 마지막은 정확히 100%여야 해요.\n\n별 3개에 도전하려면 3개 이상을 완전히 맞추고 복원 실패를 2회 이내로 줄이세요. 힌트는 자유롭게 써도 돼요. 값을 직접 보면 최대 별 2개예요.')
   start(0)
   resize()
-  return ()=>{closed=true;cancelAnimationFrame(frameId);observer.disconnect();abort.abort()}
+  return ()=>{closed=true;cancelAnimationFrame(timerId);cancelAnimationFrame(frameId);observer.disconnect();abort.abort()}
 }
 })()

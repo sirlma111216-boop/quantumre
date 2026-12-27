@@ -142,3 +142,13 @@
 .qm-actions button{font-size:13px}
 }
 @media(max-height:700px) and (orientation:portrait){.qm-panel{max-height:55dvh}}
+.prism-run header>div{display:flex;align-items:center;gap:10px}
+.prism-run header strong{color:#90fff0;padding-left:1.3em;background:url(art/arc-clock.webp) left center/1.1em no-repeat}
+.prism-run.urgent header strong{color:#ff829e}
+.prism-run header small{letter-spacing:0}
+@media(max-width:360px),(max-height:400px){
+ .prism-run .qm-panel{gap:3px}
+ .prism-run .qm-panel header strong{font-size:14px}
+ .prism-run .qm-panel header>div{gap:5px}
+ .prism-run .qm-info{font-size:11px;line-height:1.25;min-height:2.5em}
+}

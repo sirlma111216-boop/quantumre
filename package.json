@@ -16,6 +16,7 @@
     "test:pulse": "node tests/pulse.cjs",
     "test:pulse:touch": "node tests/pulse.cjs --touch",
     "test:raid": "node tests/raid.cjs",
+    "test:prism": "node tests/prism.cjs",
     "test:raid:touch": "node tests/raid.cjs --touch",
     "deploy": "wrangler deploy"
   },

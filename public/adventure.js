@@ -3,12 +3,13 @@
 const root = document.querySelector('#playfield')
 const panel = document.querySelector('#panel')
 const bar = document.querySelector('#bar')
-const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지', '물대포 챌린지', '어둠의 띠 챌린지', '차원사냥꾼의 습격 챌린지']
+const titles = ['', '성문 돌파', '물결의 비밀', '어둠의 띠', '차원사냥꾼의 습격', '사라진 간섭무늬', '자유 실험실', '대포 챌린지', '물대포 챌린지', '어둠의 띠 챌린지', '차원사냥꾼의 습격 챌린지','사라진 간섭무늬 챌린지']
 const challenges={
   7:{action:'arcade',key:'arcadeScore',scene:'courtyard',symbol:'star'},
   8:{action:'surf',key:'surfScore',scene:'water-lagoon',symbol:'tide'},
   9:{action:'pulse',key:'pulseScore',scene:'quantum-station',symbol:'atom'},
-  10:{action:'raid',key:'raidScore',scene:'quantum-station',symbol:'shield',label:'차원사냥꾼 챌린지'}
+  10:{action:'raid',key:'raidScore',scene:'quantum-station',symbol:'shield',label:'차원사냥꾼 챌린지'},
+  11:{action:'prism',key:'prismScore',scene:'prism-gate',symbol:'prism',label:'간섭무늬 챌린지'}
 }
 const highScore = n => Math.max(0,Number(read(challenges[n].key))||0)
 const pastScore = () => Math.max(0,Number(read('ballisticScore'))||0)
@@ -21,6 +22,7 @@ const insights = ['', '공 하나는 한 문만 지나가. 두 문을 모두 열
   '어느 문을 지났는지 구별할 수 있는 기록이 남으면 간섭이 약해져. 사람이 기록을 읽지 않아도 그래.',
   '차원문이 열렸어! 점이 찍힌 자리는 매번 달라도, 같은 조건에서 많은 점을 모으면 같은 확률분포가 드러나.']
 const symbols = {
+  prism:'<path d="M12 2 2 12l10 10 10-10Z M12 2 8 12l4 10 4-10Z M2 12h20"/>',
   shield:'<path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z"/><path d="M6.5 11q5.5-7 11 0-5.5 7-11 0Z"/><circle cx="12" cy="11" r="1.5" fill="currentColor"/>',
   tide:'<path d="M2 6q2.5-3 5 0t5 0 5 0 5 0M2 12q2.5-3 5 0t5 0 5 0 5 0M2 18q2.5-3 5 0t5 0 5 0 5 0"/>',
   atom:'<ellipse cx="12" cy="12" rx="11" ry="4.3"/><ellipse cx="12" cy="12" rx="11" ry="4.3" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="11" ry="4.3" transform="rotate(-60 12 12)"/><circle cx="12" cy="12" r="1.7" fill="#ffdf62" stroke="none"/>',
@@ -77,7 +79,7 @@ function header() {
     '<div class="a-brand">'+icon('atom')+'<span>QUANTUM <b>EDU</b></span></div>'
   bar.innerHTML=left+'<div class="a-spacer"></div>'+
     (!stage?'<button data-act="log" class="a-count" aria-label="탐험 기록">'+icon('star')+total()+' <small>/ 15</small></button>':'')+
-    round('help','게임 방법')+round('audio',muted?'소리 켜기':'소리 끄기',muted?'mute':'sound')+
+    (!stage?round('film','실험 영상'):'')+round('help','게임 방법')+round('audio',muted?'소리 켜기':'소리 끄기',muted?'mute':'sound')+
     (document.fullscreenEnabled?round('full',document.fullscreenElement?'전체 화면 종료':'전체 화면',document.fullscreenElement?'small':'full'):'')
 }
 function dismiss(resume=true) {
@@ -116,7 +118,7 @@ function home() {
     '<div class="a-main">'+btn('start',total()&&total()<15&&titles.slice(1,6).some((_,i)=>!best(i+1))?'이어하기':'모험 시작','play','a-gold')+
     btn('map','미션 선택','list')+'</div></section>'+
     '<nav class="a-links">'+Object.entries(challenges).map(([id,ch])=>btn(ch.action,ch.label||titles[id],ch.symbol)).join('')+
-    btn('s6','자유 실험실','lab')+btn('film','실험 영상','film')+'</nav>'
+    btn('s6','자유 실험실','lab')+'</nav>'
   const sky=root.querySelector('.a-night')
   for(let i=0;i<44;i++){
     const star=document.createElement('i')
@@ -127,10 +129,11 @@ function home() {
 function begin(n) {
   // A page opened during deployment can have the previous index and a new
   // mission menu. Fetch the whole game once before replacing the playfield.
-  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startLab,window.startCannon,window.startWater,window.startPulse,window.startHunt][n]
+  const init=[null,window.startCannon,window.startWater,window.startBands,window.startHunt,window.startMatch,window.startLab,window.startCannon,window.startWater,window.startPulse,window.startHunt,window.startMatch][n]
   const models={3:window.fringes,4:window.observation,5:window.resonance,6:window.observation&&window.resonance&&window.laboratory,
     9:window.pulse&&window.pulseRun&&window.bandScene,
-    10:window.observation&&window.raid&&window.createChallengeRun&&window.createRaidView}
+    10:window.observation&&window.raid&&window.createChallengeRun&&window.createRaidView,
+    11:window.resonance&&window.prism&&window.createChallengeRun}
   if(!init||(n in models&&(!models[n]||!window.quanta))||(n===7&&(!window.arcade||!window.createChallenge))||
     (n===8&&(!window.tides||!window.surf||!window.surfRun?.create||!window.createSurfView))){
     const url=new URL(location.href)
@@ -147,7 +150,7 @@ function begin(n) {
     return
   }
   reset(n)
-  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188','s1188','s94','s118'][n]+'.mp3'
+  bg.src='audio/'+['','s1188','s1188','s94','s118','s118','s94','s1188','s1188','s94','s118','s118'][n]+'.mp3'
   syncAudio()
   cleanup=init(root,n,{
     paused:()=>panel.open||document.hidden||stage!==n,
@@ -228,6 +231,12 @@ const actions = {
         '<div><img alt="" src="art/'+art+'.webp"><b>'+name+'</b><span>'+goal+'</span></div>').join('')+'</div>'+
     '<div class="a-note">사냥꾼이 양자의 경로를 기록해 띠가 사라졌어요. 관측 강도를 낮춰 간섭 계수를 금빛 구간에 맞추고 <b>복구 발사</b>를 누르세요.<br><br>3단계부터는 두 문을 따로 조절해요. 사냥꾼을 추적할 수 있게 각 문의 최소 관측 강도도 지켜 주세요.</div>'+
     btn('s10','도전 시작','play','a-gold'),false,'arc-intro raid-intro'),
+  prism:()=>modal(titles[11],
+    '<div class="arc-intro-score">첫 조작부터 60초 · 최고 '+highScore(11).toLocaleString()+'점</div>'+
+    '<div class="arc-prizes">'+[['quantum-emitter','복원 발사','2,000개'],['prism-gate','완전 일치','+50점'],['arc-clock','3·6·9단계','각 +6초']].map(([art,name,value])=>
+      '<div><img src="art/'+art+'.webp" alt=""><b>'+name+'</b><span>'+value+'</span></div>').join('')+'</div>'+
+    '<div class="a-note">황금색 목표 무늬 위에 하늘색 곡선을 맞추세요. 목표 일치도에 도달하면 복원 발사를 누르세요.<br><br>파장과 문 간격으로 띠 간격을, 관측 강도로 선명도를, 위상으로 위치를 조절해요. 10단계부터는 100% 일치해야 해요.</div>'+
+    btn('s11','도전 시작','play','a-gold'),false,'arc-intro pulse-intro'),
   home, start, map, pause, log, close:dismiss, retry:()=>begin(stage),
   help:()=>{
     modal('게임 방법','<div class="a-note a-help"></div>'+btn('close','확인',null,'a-gold'))
@@ -240,7 +249,7 @@ const actions = {
 document.addEventListener('click',e=>{
   const id=e.target.closest('[data-act]')?.dataset.act
   if(!id)return
-  if(/^s(?:[1-9]|10)$/.test(id))begin(Number(id.slice(1)))
+  if(/^s(?:[1-9]|1[01])$/.test(id))begin(Number(id.slice(1)))
   else actions[id]?.()
 })
 document.addEventListener('fullscreenchange',header)

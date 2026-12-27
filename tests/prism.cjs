@@ -1,0 +1,63 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const {round}=require('../public/prism.js')
+const {match}=require('../public/resonance.js')
+for(let i=0;i<500;i++){
+  const l=round(i%15+1)
+  assert.equal(match(l,l.target).percent,100)
+  assert.ok(match(l,l.target).win&&!match(l,l.start).win)
+}
+;(async()=>{
+  const browser=await chromium.launch({channel:'chrome'})
+  try{
+    const errors=[]
+    const p=await browser.newPage({viewport:{width:1366,height:768},hasTouch:true})
+    p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+    p.setDefaultTimeout(7000)
+    await p.goto(process.env.BASE_URL||require('url').pathToFileURL(require('path').resolve('public/index.html')).href)
+    const act=id=>p.locator('[data-act='+id+']').last().click()
+    await act('prism');await act('s11')
+    const state=()=>p.locator('.prism-run').evaluate(el=>({...el.dataset}))
+    const ready=n=>p.locator('.prism-run[data-round="'+n+'"][data-busy=false][data-cleared=false]').waitFor()
+    await ready(1)
+    assert.equal(+(await state()).remaining,60)
+    await p.keyboard.press('f')
+    await ready(1)
+    assert.equal((await state()).count,'500')
+    await p.keyboard.press('Space')
+    await ready(1)
+    assert.equal((await state()).score,'0')
+    await p.keyboard.press('Escape')
+    await p.waitForTimeout(150)
+    const before=await state()
+    await p.waitForTimeout(350)
+    assert.equal((await state()).remaining,before.remaining)
+    await act('close')
+    for(let n=1;n<=10;n++){
+      await ready(n)
+      if(n===5)await p.locator('.qm-hint').tap()
+      if(n>=5&&n<=8){
+        const [width,height]=[[390,844],[320,568],[844,390],[1366,768]][n-5]
+        await p.setViewportSize({width,height})
+        await p.waitForTimeout(200)
+        await p.screenshot({path:'test-results/prism-'+width+'.jpg'})
+        console.log(width,await p.locator('.qm-panel').evaluate(el=>el.scrollHeight-el.clientHeight))
+      }
+      const target=JSON.parse((await state()).target)
+      for(const input of await p.locator('.qm-dial input:visible').all())await input.fill(String(target[await input.getAttribute('name')]))
+      assert.equal((await state()).percent,'100')
+      await p.locator('.qm-submit').tap()
+      await ready(n+1)
+      const s=await state()
+      assert.equal(+s.hits,n)
+      assert.equal(+s.bonusTime,Math.min(3,Math.floor(n/3))*6)
+      console.log(n,s.score,s.remaining)
+    }
+    await p.locator('.a-complete[open]').waitFor({timeout:90000})
+    assert.equal(await p.evaluate(()=>localStorage.getItem('adventure2.prismScore')),(await state()).score)
+    await act('retry');await ready(1)
+    assert.equal((await state()).score,'0')
+    assert.deepEqual(errors,[])
+    console.log('Prism OK')
+  }finally{await browser.close()}
+})()
